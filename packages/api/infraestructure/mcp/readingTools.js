@@ -25,6 +25,7 @@ import {
   genresOptionalSchema,
   isbnOptionalSchema,
   pagesOptionalSchema,
+  pagesSchema,
   publicationYearOptionalSchema,
   scoreOptionalSchema,
   synopsisOptionalSchema,
@@ -121,6 +122,19 @@ const logReadingSessionInputSchema = z
   })
   .strict();
 
+const updateBookTotalPagesInputSchema = z
+  .object({
+    bookId: z
+      .number()
+      .int()
+      .positive()
+      .describe("Book id returned by search_books"),
+    totalPages: pagesSchema.describe(
+      "Corrected total page count. Must be a positive integer.",
+    ),
+  })
+  .strict();
+
 /**
  * Build a successful tool result
  * @param payload - Serializable payload
@@ -189,6 +203,7 @@ function toBookSummary(book) {
  * @param services.getBookByIdService
  * @param services.createBookService
  * @param services.logReadingSessionService
+ * @param services.updateBookService
  */
 export function registerReadingTools(
   server,
@@ -197,6 +212,7 @@ export function registerReadingTools(
     getBookByIdService,
     createBookService,
     logReadingSessionService,
+    updateBookService,
   },
 ) {
   server.registerTool(
@@ -300,6 +316,31 @@ export function registerReadingTools(
         });
       } catch (error) {
         return toToolError("log_reading_session", error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "update_book_total_pages",
+    {
+      description:
+        "Correct the total page count of an existing book. Use it when the stored page count is wrong. Only totalPages changes: status, reading sessions and the rest of the metadata stay untouched. Requires a bookId from search_books and a positive integer totalPages.",
+      inputSchema: updateBookTotalPagesInputSchema,
+    },
+    async ({ bookId, totalPages }) => {
+      try {
+        const book = await updateBookService.execute(bookId, { totalPages });
+
+        return toTextResult({
+          book: {
+            id: book.id,
+            title: book.title,
+            totalPages: book.totalPages,
+            status: book.status,
+          },
+        });
+      } catch (error) {
+        return toToolError("update_book_total_pages", error);
       }
     },
   );

@@ -1,7 +1,7 @@
 /**
  * MCP Server Entry Point (local stdio)
- * Exposes book search, book creation, reading-session logging and
- * reading-progress lookup to a local LLM
+ * Exposes book search, book creation, reading-session logging,
+ * reading-progress lookup and total-page correction to a local LLM
  * (for example OpenCode) without launching the React app.
  *
  * Responsibilities:
@@ -70,6 +70,7 @@ async function main() {
     getBookByIdService: container.getService("getBookByIdService"),
     createBookService: container.getService("createBookService"),
     logReadingSessionService: container.getService("logReadingSessionService"),
+    updateBookService: container.getService("updateBookService"),
   });
 
   const transport = new StdioServerTransport();
