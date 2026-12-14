@@ -166,6 +166,23 @@ export const Score = {
 } as const;
 
 /**
+ * Reading Heatmap Colors
+ * Five intensity levels from subtle to strong plus a neutral empty cell.
+ * Reuses the blue palette used by interactive accents and status badges.
+ */
+export const Heatmap = {
+  empty: "#F1F5F9", // slate-100
+  levels: [
+    "#F1F5F9", // 0: no pages read (slate-100)
+    "#BFDBFE", // 1: 1-24 pages (blue-200)
+    "#93C5FD", // 2: 25-49 pages (blue-300)
+    "#60A5FA", // 3: 50-99 pages (blue-400)
+    "#2563EB", // 4: 100-199 pages (blue-600)
+    "#1E40AF", // 5: 200+ pages (blue-800)
+  ],
+} as const;
+
+/**
  * Utility: Get status colors by BookStatus enum
  */
 import { BookStatus } from "@/types/book";

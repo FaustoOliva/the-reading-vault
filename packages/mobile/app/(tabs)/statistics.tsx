@@ -31,6 +31,7 @@ import {
 import { AnnualComparisonTable } from "@/components/stats/annualComparisonTable";
 import { AnnualHighlights } from "@/components/stats/annualHighlights";
 import { ReadingActivityChart } from "@/components/stats/readingActivityChart";
+import { ReadingHeatmap } from "@/components/stats/readingHeatmap";
 import {
   HeadlineStats,
   type HeadlineStat,
@@ -77,6 +78,7 @@ export default function StatisticsScreen() {
   const hasFinishes = (data?.books_finished ?? 0) > 0;
 
   const monthlyActivity = data?.monthly_activity ?? [];
+  const dailyActivity = data?.daily_activity ?? [];
   const activityTotalPages = monthlyActivity.reduce(
     (total, month) => total + Math.max(0, month.pages_read),
     0,
@@ -268,9 +270,10 @@ export default function StatisticsScreen() {
         <View style={{ gap: 14 }}>
           <SectionHeading
             title="Reading activity"
-            caption={`Pages read by month in ${selectedYear} — every book, including ones still in progress or abandoned. Each month is its own total, so the line can rise or fall. Counts, highlights and the comparison above use finished cycles only.`}
+            caption={`Pages read by month and by day in ${selectedYear} — every book, including ones still in progress or abandoned. Each month and day is its own total, so the line can rise or fall. Counts, highlights and the comparison above use finished cycles only.`}
           />
           <ReadingActivityChart year={data.year} months={monthlyActivity} />
+          <ReadingHeatmap year={data.year} days={dailyActivity} />
         </View>
       ) : null}
 

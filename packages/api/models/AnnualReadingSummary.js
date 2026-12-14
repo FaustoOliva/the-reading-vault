@@ -10,12 +10,15 @@
  * - Average pages/day is the mean of cycle velocities, never an all-time ratio (§5.1)
  * - Cycles without session data have no measurable pace and are excluded from
  *   averages and highlights, but still count as finished
- * - The reading-activity series is a separate, explicitly approved scope: every
- *   session dated in the year, including books still in progress or abandoned.
- *   It never feeds booksFinished, pagesRead, highlights or cycle velocities.
+ * - The reading-activity series are a separate, explicitly approved scope:
+ *   every session dated in the year, including books still in progress or
+ *   abandoned. They never feed booksFinished, pagesRead, highlights or cycle
+ *   velocities. Both monthly and daily activity are zero-filled across the
+ *   whole year so the mobile charts can render a complete calendar.
  */
 
 const MONTHS_IN_YEAR = 12;
+const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * Order two cycle summaries by title as a stable tie-breaker
@@ -32,11 +35,18 @@ function compareByTitle(left, right) {
 }
 
 export class AnnualReadingSummary {
-  constructor({ year, cycles, readingDays, sessionPagesByMonth = [] }) {
+  constructor({
+    year,
+    cycles,
+    readingDays,
+    sessionPagesByMonth = [],
+    sessionPagesByDay = [],
+  }) {
     this.year = year;
     this.cycles = cycles;
     this.readingDays = readingDays;
     this.sessionPagesByMonth = sessionPagesByMonth;
+    this.sessionPagesByDay = sessionPagesByDay;
   }
 
   /**
@@ -112,6 +122,60 @@ export class AnnualReadingSummary {
       month: index + 1,
       pages_read: pagesByMonth.get(index + 1) ?? 0,
     }));
+  }
+
+  /**
+   * Pages read by calendar day for the selected year.
+   *
+   * Same scope as monthlyActivity: every reading session dated in the year,
+   * independent of book status, cycle or review. Each day stands on its own,
+   * so this series is not cumulative and is not comparable with the
+   * finished-cycle `pagesRead` figure.
+   *
+   * Mirrors monthlyActivity's zero-filling: every calendar day of the year
+   * (365, or 366 in a leap year) is present, with 0 when no session was
+   * logged that day.
+   *
+   * @returns {Array<{date: string, pages_read: number}>} Every day of the year, January first
+   */
+  get dailyActivity() {
+    const pagesByDate = new Map();
+
+    for (const row of this.sessionPagesByDay) {
+      const date = typeof row.date === "string" ? row.date : "";
+      const pages = Number(row.pages_read);
+
+      if (!DATE_KEY_PATTERN.test(date) || !date.startsWith(`${this.year}-`)) {
+        continue;
+      }
+
+      const safePages = Number.isFinite(pages) ? Math.max(0, pages) : 0;
+
+      pagesByDate.set(date, (pagesByDate.get(date) ?? 0) + safePages);
+    }
+
+    return this._calendarDates().map((date) => ({
+      date,
+      pages_read: pagesByDate.get(date) ?? 0,
+    }));
+  }
+
+  /**
+   * Every calendar date of the selected year as YYYY-MM-DD keys.
+   * UTC avoids local daylight-saving shifts while iterating days.
+   * @private
+   * @returns {string[]}
+   */
+  _calendarDates() {
+    const dates = [];
+    const cursor = new Date(Date.UTC(this.year, 0, 1));
+
+    while (cursor.getUTCFullYear() === this.year) {
+      dates.push(cursor.toISOString().slice(0, 10));
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+    }
+
+    return dates;
   }
 
   /**
@@ -211,6 +275,7 @@ export class AnnualReadingSummary {
       average_pages_per_day: this.averagePagesPerDay,
       cycles: this.cycles.map((cycle) => cycle.toJSON()),
       monthly_activity: this.monthlyActivity,
+      daily_activity: this.dailyActivity,
       highlights: {
         fastest_finish: highlights.fastest_finish
           ? highlights.fastest_finish.toJSON()

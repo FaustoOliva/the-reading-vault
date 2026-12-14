@@ -141,6 +141,35 @@ export class ReadingStatsRepository {
   }
 
   /**
+   * Get the pages logged per calendar day of a year across every reading session.
+   * Scope matches getMonthlyReadingActivity: sessions are selected by their
+   * reading date, not by book status or reading cycle finish. ReadingSessions
+   * rows are never soft-deleted in this schema, so no deletion filter applies.
+   * @param {number} year - Calendar year of the session reading date
+   * @returns {Promise<Array<{date: string, pages_read: number}>>} Sparse daily rows (YYYY-MM-DD), oldest first
+   */
+  async getDailyReadingActivity(year) {
+    const pool = await this.mssqlClient.getConnection();
+
+    const query = `
+      SELECT
+        CONVERT(CHAR(10), CAST(rs.occurred_at AS DATE), 23) AS [date],
+        ISNULL(SUM(rs.pages_read), 0) AS pages_read
+      FROM ReadingSessions rs
+      WHERE YEAR(rs.occurred_at) = @year
+      GROUP BY CAST(rs.occurred_at AS DATE)
+      ORDER BY CAST(rs.occurred_at AS DATE) ASC
+    `;
+
+    const result = await pool
+      .request()
+      .input("year", sql.Int, year)
+      .query(query);
+
+    return result.recordset;
+  }
+
+  /**
    * Get every year that contains at least one finished cycle
    * @returns {Promise<number[]>} Years, newest first
    */
