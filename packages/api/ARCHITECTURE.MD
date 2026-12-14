@@ -39,20 +39,28 @@ The API uses a **layer-based, non-modular structure**.
 
 ```
 packages/api/
+├── adapters
 ├── config
 ├── controllers
 ├── errors
 │ ├── base
+│ ├── domain
 │ └── http
-├── infrastructure
-│ ├── config
+├── infraestructure
+│ ├── ai
 │ ├── database
+│ │ ├── DatabaseRepository.js
+│ │ ├── namedParams.js
+│ │ ├── postgresClient.js
+│ │ └── postgres
+│ ├── mcp
 │ └── repositories
 ├── middlewares
 ├── models
 ├── routes
+├── scripts
 ├── services
-└── tests
+└── test
 ```
 
 This structure is **mandatory**.  
@@ -448,7 +456,7 @@ These fields are optional and must not block standard book creation flows.
 ### External Dependencies
 
 - **OpenAI API** (soft dependency with graceful degradation)
-- **SQL Server JSON functions** (`FOR JSON PATH`, `JSON_VALUE`)
+- **PostgreSQL** via the `DatabaseClient` port (`postgresClient.js` on `pg`). Named `@param` placeholders, `jsonb` for `profile_data`, `timestamptz` for instants.
 
 ---
 

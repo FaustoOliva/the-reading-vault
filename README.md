@@ -26,7 +26,7 @@ This project is part of my **2026 Strategic Roadmap** to consolidate technical e
 - **Monorepo Management:** npm Workspaces.
 - **Frontend:** React Native (Expo).
 - **Backend:** Node.js + Express.
-- **Database:** SQL Server (Production) / SQLite (Local Mobile).
+- **Database:** PostgreSQL (API) / SQLite (Local Mobile).
 - **AI:** OpenAI API for personalized insights.
 - **Quality:** Vitest for Unit/Integration Testing (Target: 70-80% coverage).
 
