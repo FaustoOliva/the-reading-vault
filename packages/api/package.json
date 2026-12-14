@@ -9,6 +9,10 @@
     "test:coverage": "vitest run --coverage",
     "dev": "node --watch index.js",
     "start": "node index.js",
+    "migrate": "node infraestructure/database/postgres/run.js",
+    "etl:extract": "node scripts/etl/extract.js",
+    "etl:load": "node scripts/etl/load.js",
+    "etl:verify": "node scripts/etl/verify.js",
     "mcp": "node infraestructure/mcp/server.js"
   },
   "keywords": [],
@@ -21,12 +25,12 @@
     "cors": "^2.8.6",
     "dotenv": "^16.4.7",
     "express": "^5.2.1",
-    "mssql": "^12.2.0",
     "pg": "^8.23.1",
     "zod": "^4.3.6"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "^3.2.4",
+    "mssql": "^12.2.0",
     "vitest": "^3.2.4"
   }
 }

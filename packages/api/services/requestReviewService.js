@@ -17,13 +17,12 @@
  * - Uses transaction for atomicity
  */
 
-import sql from "mssql";
 import { BookStatus } from "@reading-vault/common";
 import { NotFoundError } from "../errors/index.js";
 
 export class RequestReviewService {
-  constructor(mssqlClient, bookRepository, bookStatusHistoryRepository) {
-    this.mssqlClient = mssqlClient;
+  constructor(databaseClient, bookRepository, bookStatusHistoryRepository) {
+    this.databaseClient = databaseClient;
     this.bookRepository = bookRepository;
     this.bookStatusHistoryRepository = bookStatusHistoryRepository;
   }
@@ -47,16 +46,11 @@ export class RequestReviewService {
     book.ensureCanRequestReview();
 
     // Step 3: Transition within transaction
-    const pool = await this.mssqlClient.getConnection();
-    const transaction = new sql.Transaction(pool);
+    const oldStatus = book.status;
+    const newStatus = BookStatus.PENDING_SCORE;
+    const currentCycle = book.currentReadingCycle;
 
-    try {
-      await transaction.begin();
-
-      const oldStatus = book.status;
-      const newStatus = BookStatus.PENDING_SCORE;
-      const currentCycle = book.currentReadingCycle;
-
+    await this.databaseClient.withTransaction(async (transaction) => {
       // 3.1 Update book status to PENDING_SCORE
       await this.bookRepository.updateStatus(
         bookId,
@@ -75,14 +69,9 @@ export class RequestReviewService {
         },
         transaction,
       );
+    });
 
-      await transaction.commit();
-
-      // Step 4: Return updated book
-      return this.bookRepository.getById(bookId);
-    } catch (error) {
-      await transaction.rollback();
-      throw error;
-    }
+    // Step 4: Return updated book
+    return this.bookRepository.getById(bookId);
   }
 }

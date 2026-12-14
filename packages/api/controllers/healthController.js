@@ -1,6 +1,6 @@
 export class HealthController {
-  constructor(mssqlClient, container) {
-    this.mssqlClient = mssqlClient;
+  constructor(databaseClient, container) {
+    this.databaseClient = databaseClient;
     this.container = container;
   }
 
@@ -14,7 +14,7 @@ export class HealthController {
 
     // Database check
     try {
-      await this.mssqlClient.pool.request().query("SELECT 1");
+      await this.databaseClient.query("SELECT 1");
       health.services.database = { status: "connected" };
     } catch (error) {
       health.services.database = { status: "error", message: error.message };

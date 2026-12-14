@@ -12,17 +12,15 @@
  * - Receives DB session/transaction explicitly when needed
  */
 
-import sql from "mssql";
-
 export class BookStatusHistoryRepository {
-  constructor(mssqlClient) {
-    this.mssqlClient = mssqlClient;
+  constructor(databaseClient) {
+    this.databaseClient = databaseClient;
   }
 
   /**
    * Create a new status history record within a transaction
    * @param {Object} data - History data
-   * @param {sql.Transaction} transaction - Active transaction
+   * @param {Object} transaction - Active transaction
    * @returns {Promise<void>}
    */
   async create(data, transaction) {
@@ -33,17 +31,16 @@ export class BookStatusHistoryRepository {
         (SELECT id FROM BookStatuses WHERE internal_code = @oldStatus),
         (SELECT id FROM BookStatuses WHERE internal_code = @newStatus),
         @readingCycle,
-        GETDATE()
+        now()
       )
     `;
 
-    await transaction
-      .request()
-      .input("bookId", sql.Int, data.bookId)
-      .input("oldStatus", sql.NVarChar, data.oldStatus)
-      .input("newStatus", sql.NVarChar, data.newStatus)
-      .input("readingCycle", sql.Int, data.readingCycle)
-      .query(query);
+    await transaction.query(query, {
+      bookId: data.bookId,
+      oldStatus: data.oldStatus,
+      newStatus: data.newStatus,
+      readingCycle: data.readingCycle,
+    });
   }
 
   /**
@@ -52,8 +49,6 @@ export class BookStatusHistoryRepository {
    * @returns {Promise<Object[]>}
    */
   async getByBookId(bookId) {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
       SELECT 
         h.id,
@@ -69,12 +64,8 @@ export class BookStatusHistoryRepository {
       ORDER BY h.created_at DESC
     `;
 
-    const result = await pool
-      .request()
-      .input("bookId", sql.Int, bookId)
-      .query(query);
-
-    return result.recordset;
+    const result = await this.databaseClient.query(query, { bookId });
+    return result.rows;
   }
 
   /**
@@ -83,15 +74,13 @@ export class BookStatusHistoryRepository {
    * @returns {Promise<Object[]>} Status transitions with cycle info
    */
   async getTransitionsByBook(bookId) {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
       SELECT 
         bsh.id,
-        oldStatus.internal_code as oldStatus,
-        newStatus.internal_code as newStatus,
-        bsh.reading_cycle as readingCycle,
-        bsh.created_at as createdAt
+        oldStatus.internal_code as "oldStatus",
+        newStatus.internal_code as "newStatus",
+        bsh.reading_cycle as "readingCycle",
+        bsh.created_at as "createdAt"
       FROM BookStatusHistory bsh
       LEFT JOIN BookStatuses oldStatus ON bsh.old_status_id = oldStatus.id
       INNER JOIN BookStatuses newStatus ON bsh.new_status_id = newStatus.id
@@ -99,11 +88,7 @@ export class BookStatusHistoryRepository {
       ORDER BY bsh.created_at ASC
     `;
 
-    const result = await pool
-      .request()
-      .input("bookId", sql.Int, bookId)
-      .query(query);
-
-    return result.recordset;
+    const result = await this.databaseClient.query(query, { bookId });
+    return result.rows;
   }
 }

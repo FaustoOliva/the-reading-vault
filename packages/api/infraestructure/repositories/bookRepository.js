@@ -14,13 +14,43 @@
  * - Uses Query Builder for OCP compliance
  */
 
-import sql from "mssql";
 import { Book } from "../../models/Book.js";
 import { BookQueryBuilder } from "./bookQueryBuilder.js";
 
+const BOOK_DETAIL_SELECT = `
+  SELECT 
+    b.id,
+    b.title,
+    b.isbn,
+    bt.name as book_type,
+    genre_data.genres,
+    b.synopsis,
+    b.author_id,
+    a.name as author_name,
+    c.name as author_nationality,
+    c.iso_code as author_country_iso_code,
+    b.total_pages,
+    b.publication_year,
+    bs.internal_code as status_code,
+    b.current_reading_cycle,
+    b.score,
+    b.comment
+  FROM Books b
+  INNER JOIN Authors a ON b.author_id = a.id
+  LEFT JOIN Countries c ON a.nationality_id = c.id
+  INNER JOIN BookStatuses bs ON b.status_id = bs.id
+  LEFT JOIN BookTypes bt ON b.book_type_id = bt.id
+  LEFT JOIN LATERAL (
+    SELECT string_agg(g.name, '||' ORDER BY g.id) as genres
+    FROM BookGenres bg
+    INNER JOIN Genres g ON g.id = bg.genre_id
+    WHERE bg.book_id = b.id
+  ) genre_data ON true
+`;
+
 export class BookRepository {
-  constructor(mssqlClient) {
-    this.mssqlClient = mssqlClient;
+  constructor(databaseClient) {
+    this.databaseClient = databaseClient;
   }
 
   /**
@@ -30,8 +60,6 @@ export class BookRepository {
    * @returns {Promise<{books: Book[], total: number, page: number, limit: number, totalPages: number}>}
    */
   async getAll(filters = {}, pagination = { page: 1, limit: 10 }) {
-    const pool = await this.mssqlClient.getConnection();
-
     // Build query using Query Builder pattern
     const queryBuilder = new BookQueryBuilder();
 
@@ -82,24 +110,16 @@ export class BookRepository {
     // Build queries
     const selectQuery = queryBuilder.buildSelectQuery();
     const countQuery = queryBuilder.buildCountQuery();
-
-    // Create requests and apply parameters
-    const selectRequest = pool.request();
-    const countRequest = pool.request();
-
-    queryBuilder.applyParameters(selectRequest);
-    queryBuilder.applyParameters(countRequest);
+    const params = queryBuilder.getParams();
 
     // Execute queries in parallel
     const [dataResult, countResult] = await Promise.all([
-      selectRequest.query(selectQuery),
-      countRequest.query(countQuery),
+      this.databaseClient.query(selectQuery, params),
+      this.databaseClient.query(countQuery, params),
     ]);
 
-    const books = dataResult.recordset.map((record) =>
-      Book.fromDatabase(record),
-    );
-    const total = countResult.recordset[0].total;
+    const books = dataResult.rows.map((record) => Book.fromDatabase(record));
+    const total = countResult.rows[0].total;
     const { page, limit } = pagination;
 
     return {
@@ -117,8 +137,6 @@ export class BookRepository {
    * @returns {Promise<Array<{title: string, author: string}>>}
    */
   async getRecommendationExclusionList() {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
       SELECT
         b.title,
@@ -127,9 +145,9 @@ export class BookRepository {
       INNER JOIN Authors a ON b.author_id = a.id
     `;
 
-    const result = await pool.request().query(query);
+    const result = await this.databaseClient.query(query);
 
-    return result.recordset.map((record) => ({
+    return result.rows.map((record) => ({
       title: record.title,
       author: record.author,
     }));
@@ -141,8 +159,6 @@ export class BookRepository {
    * @returns {Promise<Array<{id:number,title:string,status:string,score:number|null,synopsis:string|null,bookType:string|null,genres:string[]|null}>>}
    */
   async getBooksByAuthorId(authorId) {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
       SELECT
         b.id,
@@ -155,22 +171,19 @@ export class BookRepository {
       FROM Books b
       INNER JOIN BookStatuses bs ON b.status_id = bs.id
       LEFT JOIN BookTypes bt ON b.book_type_id = bt.id
-      OUTER APPLY (
-        SELECT STRING_AGG(g.name, '||') as genres
+      LEFT JOIN LATERAL (
+        SELECT string_agg(g.name, '||' ORDER BY g.id) as genres
         FROM BookGenres bg
         INNER JOIN Genres g ON g.id = bg.genre_id
         WHERE bg.book_id = b.id
-      ) genre_data
+      ) genre_data ON true
       WHERE b.author_id = @authorId
       ORDER BY b.title ASC
     `;
 
-    const result = await pool
-      .request()
-      .input("authorId", sql.Int, authorId)
-      .query(query);
+    const result = await this.databaseClient.query(query, { authorId });
 
-    return result.recordset.map((record) => ({
+    return result.rows.map((record) => ({
       id: record.id,
       title: record.title,
       status: record.status,
@@ -190,50 +203,15 @@ export class BookRepository {
    * @returns {Promise<Book|null>} Book entity or null if not found
    */
   async getById(bookId) {
-    const pool = await this.mssqlClient.getConnection();
+    const query = `${BOOK_DETAIL_SELECT} WHERE b.id = @bookId`;
 
-    const query = `
-      SELECT 
-        b.id,
-        b.title,
-        b.isbn,
-        bt.name as book_type,
-        genre_data.genres,
-        b.synopsis,
-        b.author_id,
-        a.name as author_name,
-        c.name as author_nationality,
-        c.iso_code as author_country_iso_code,
-        b.total_pages,
-        b.publication_year,
-        bs.internal_code as status_code,
-        b.current_reading_cycle,
-        b.score,
-        b.comment
-      FROM Books b
-      INNER JOIN Authors a ON b.author_id = a.id
-      LEFT JOIN Countries c ON a.nationality_id = c.id
-      INNER JOIN BookStatuses bs ON b.status_id = bs.id
-      LEFT JOIN BookTypes bt ON b.book_type_id = bt.id
-      OUTER APPLY (
-        SELECT STRING_AGG(g.name, '||') as genres
-        FROM BookGenres bg
-        INNER JOIN Genres g ON g.id = bg.genre_id
-        WHERE bg.book_id = b.id
-      ) genre_data
-      WHERE b.id = @bookId
-    `;
+    const result = await this.databaseClient.query(query, { bookId });
 
-    const result = await pool
-      .request()
-      .input("bookId", sql.Int, bookId)
-      .query(query);
-
-    if (result.recordset.length === 0) {
+    if (result.rows.length === 0) {
       return null;
     }
 
-    return Book.fromDatabase(result.recordset[0]);
+    return Book.fromDatabase(result.rows[0]);
   }
 
   /**
@@ -241,7 +219,7 @@ export class BookRepository {
    * @param {number} bookId - Book ID
    * @param {string} newStatus - New status code
    * @param {number} currentCycle - Current reading cycle
-   * @param {sql.Transaction} transaction - Active transaction
+   * @param {Object} transaction - Active transaction
    * @returns {Promise<void>}
    */
   async updateStatus(bookId, newStatus, currentCycle, transaction) {
@@ -252,59 +230,58 @@ export class BookRepository {
       WHERE id = @bookId
     `;
 
-    await transaction
-      .request()
-      .input("bookId", sql.Int, bookId)
-      .input("newStatus", sql.NVarChar, newStatus)
-      .input("cycle", sql.Int, currentCycle)
-      .query(query);
+    await transaction.query(query, {
+      bookId,
+      newStatus,
+      cycle: currentCycle,
+    });
   }
 
   /**
    * Update book metadata (title, pages, enriched metadata, score, comment) - does NOT change status
    * @param {number} bookId - Book ID
    * @param {Object} data - Partial update data { title?, totalPages?, publicationYear?, bookType?, genres?, synopsis?, score?, comment? }
-   * @param {sql.Transaction} transaction - Active transaction
+   * @param {Object} transaction - Active transaction
    * @returns {Promise<Book>} Updated book entity
    */
   async updateMetadata(bookId, data, transaction) {
     const updates = [];
-    const request = new sql.Request(transaction);
+    const params = {};
 
     if (data.title !== undefined) {
       updates.push("title = @title");
-      request.input("title", sql.NVarChar, data.title);
+      params.title = data.title;
     }
 
     if (data.totalPages !== undefined) {
       updates.push("total_pages = @totalPages");
-      request.input("totalPages", sql.Int, data.totalPages);
+      params.totalPages = data.totalPages;
     }
 
     if (data.publicationYear !== undefined) {
       updates.push("publication_year = @publicationYear");
-      request.input("publicationYear", sql.Int, data.publicationYear || null);
+      params.publicationYear = data.publicationYear || null;
     }
 
     if (data.bookType !== undefined) {
       const bookTypeId = await this.getBookTypeId(data.bookType, transaction);
       updates.push("book_type_id = @bookTypeId");
-      request.input("bookTypeId", sql.Int, bookTypeId || null);
+      params.bookTypeId = bookTypeId || null;
     }
 
     if (data.synopsis !== undefined) {
       updates.push("synopsis = @synopsis");
-      request.input("synopsis", sql.NVarChar, data.synopsis || null);
+      params.synopsis = data.synopsis || null;
     }
 
     if (data.score !== undefined) {
       updates.push("score = @score");
-      request.input("score", sql.Decimal(3, 1), data.score);
+      params.score = data.score;
     }
 
     if (data.comment !== undefined) {
       updates.push("comment = @comment");
-      request.input("comment", sql.NVarChar, data.comment || null);
+      params.comment = data.comment || null;
     }
 
     // Always fetch and return the updated book within the same transaction
@@ -315,7 +292,7 @@ export class BookRepository {
         WHERE id = @bookId
       `;
 
-      await request.input("bookId", sql.Int, bookId).query(query);
+      await transaction.query(query, { ...params, bookId });
     }
 
     if (data.genres !== undefined) {
@@ -323,44 +300,12 @@ export class BookRepository {
     }
 
     // Fetch updated book within the same transaction
-    const selectQuery = `
-      SELECT 
-        b.id,
-        b.title,
-        b.isbn,
-        bt.name as book_type,
-        genre_data.genres,
-        b.synopsis,
-        b.author_id,
-        a.name as author_name,
-        c.name as author_nationality,
-        c.iso_code as author_country_iso_code,
-        b.total_pages,
-        b.publication_year,
-        bs.internal_code as status_code,
-        b.current_reading_cycle,
-        b.score,
-        b.comment
-      FROM Books b
-      INNER JOIN Authors a ON b.author_id = a.id
-      LEFT JOIN Countries c ON a.nationality_id = c.id
-      INNER JOIN BookStatuses bs ON b.status_id = bs.id
-      LEFT JOIN BookTypes bt ON b.book_type_id = bt.id
-      OUTER APPLY (
-        SELECT STRING_AGG(g.name, '||') as genres
-        FROM BookGenres bg
-        INNER JOIN Genres g ON g.id = bg.genre_id
-        WHERE bg.book_id = b.id
-      ) genre_data
-      WHERE b.id = @bookIdSelect
-    `;
+    const result = await transaction.query(
+      `${BOOK_DETAIL_SELECT} WHERE b.id = @bookId`,
+      { bookId },
+    );
 
-    const selectRequest = new sql.Request(transaction);
-    const result = await selectRequest
-      .input("bookIdSelect", sql.Int, bookId)
-      .query(selectQuery);
-
-    return Book.fromDatabase(result.recordset[0]);
+    return Book.fromDatabase(result.rows[0]);
   }
 
   /**
@@ -369,7 +314,7 @@ export class BookRepository {
    * @param {string} targetStatus - Target status code (COMPLETED or ABANDONED)
    * @param {number} score - Book score (0.0-10.0)
    * @param {string|null} comment - Optional comment
-   * @param {sql.Transaction} transaction - Active transaction
+   * @param {Object} transaction - Active transaction
    * @returns {Promise<void>}
    */
   async updateReview(bookId, targetStatus, score, comment, transaction) {
@@ -381,13 +326,12 @@ export class BookRepository {
       WHERE id = @bookId
     `;
 
-    await transaction
-      .request()
-      .input("bookId", sql.Int, bookId)
-      .input("targetStatus", sql.NVarChar, targetStatus)
-      .input("score", sql.Decimal(3, 1), score)
-      .input("comment", sql.NVarChar, comment || null)
-      .query(query);
+    await transaction.query(query, {
+      bookId,
+      targetStatus,
+      score,
+      comment: comment || null,
+    });
   }
 
   /**
@@ -396,56 +340,21 @@ export class BookRepository {
    * @returns {Promise<Book|null>} Book entity or null if not found
    */
   async findByIsbn(isbn) {
-    const pool = await this.mssqlClient.getConnection();
+    const query = `${BOOK_DETAIL_SELECT} WHERE b.isbn = @isbn`;
 
-    const query = `
-      SELECT 
-        b.id,
-        b.title,
-        b.isbn,
-        bt.name as book_type,
-        genre_data.genres,
-        b.synopsis,
-        b.author_id,
-        a.name as author_name,
-        c.name as author_nationality,
-        c.iso_code as author_country_iso_code,
-        b.total_pages,
-        b.publication_year,
-        bs.internal_code as status_code,
-        b.current_reading_cycle,
-        b.score,
-        b.comment
-      FROM Books b
-      INNER JOIN Authors a ON b.author_id = a.id
-      LEFT JOIN Countries c ON a.nationality_id = c.id
-      INNER JOIN BookStatuses bs ON b.status_id = bs.id
-      LEFT JOIN BookTypes bt ON b.book_type_id = bt.id
-      OUTER APPLY (
-        SELECT STRING_AGG(g.name, '||') as genres
-        FROM BookGenres bg
-        INNER JOIN Genres g ON g.id = bg.genre_id
-        WHERE bg.book_id = b.id
-      ) genre_data
-      WHERE b.isbn = @isbn
-    `;
+    const result = await this.databaseClient.query(query, { isbn });
 
-    const result = await pool
-      .request()
-      .input("isbn", sql.NVarChar, isbn)
-      .query(query);
-
-    if (result.recordset.length === 0) {
+    if (result.rows.length === 0) {
       return null;
     }
 
-    return Book.fromDatabase(result.recordset[0]);
+    return Book.fromDatabase(result.rows[0]);
   }
 
   /**
    * Create a new book
    * @param {Object} data - { title, isbn, authorId, totalPages, publicationYear, bookType, genres, synopsis, statusId, score?, comment? }
-   * @param {sql.Transaction} transaction - Required transaction
+   * @param {Object} transaction - Required transaction
    * @returns {Promise<Book>} Created book entity
    */
   async create(data, transaction) {
@@ -466,88 +375,53 @@ export class BookRepository {
     // Normalize bookType to bookTypeId (predefined lookup)
     const bookTypeId = await this.getBookTypeId(bookType, transaction);
 
-    const request = new sql.Request(transaction);
-
     const query = `
-          INSERT INTO Books (title, isbn, author_id, total_pages, publication_year, book_type_id, synopsis, status_id, current_reading_cycle, score, comment)
-      OUTPUT INSERTED.id, INSERTED.title, INSERTED.isbn, INSERTED.author_id, 
-            INSERTED.book_type_id, INSERTED.synopsis, INSERTED.total_pages,
-             INSERTED.publication_year, INSERTED.current_reading_cycle, INSERTED.score, INSERTED.comment
-          VALUES (@title, @isbn, @authorId, @totalPages, @publicationYear, @bookTypeId, @synopsis, @statusId, 1, @score, @comment)
+      INSERT INTO Books (title, isbn, author_id, total_pages, publication_year, book_type_id, synopsis, status_id, current_reading_cycle, score, comment)
+      VALUES (@title, @isbn, @authorId, @totalPages, @publicationYear, @bookTypeId, @synopsis, @statusId, 1, @score, @comment)
+      RETURNING id
     `;
 
-    const result = await request
-      .input("title", sql.NVarChar, title)
-      .input("isbn", sql.NVarChar, isbn || null)
-      .input("authorId", sql.Int, authorId)
-      .input("totalPages", sql.Int, totalPages || null)
-      .input("publicationYear", sql.Int, publicationYear || null)
-      .input("bookTypeId", sql.Int, bookTypeId || null)
-      .input("synopsis", sql.NVarChar, synopsis || null)
-      .input("statusId", sql.Int, statusId)
-      .input("score", sql.Decimal(3, 1), score ?? null)
-      .input("comment", sql.NVarChar, comment || null)
-      .query(query);
+    const result = await transaction.query(query, {
+      title,
+      isbn: isbn || null,
+      authorId,
+      totalPages: totalPages || null,
+      publicationYear: publicationYear || null,
+      bookTypeId: bookTypeId || null,
+      synopsis: synopsis || null,
+      statusId,
+      score: score ?? null,
+      comment: comment || null,
+    });
 
-    const insertedRecord = result.recordset[0];
+    const insertedRecord = result.rows[0];
 
     if (genres !== undefined) {
       await this.replaceBookGenres(insertedRecord.id, genres, transaction);
     }
 
     // Get author name and status code for complete Book entity
-    const fullBookQuery = `
-      SELECT 
-        b.id,
-        b.title,
-        b.isbn,
-        bt.name as book_type,
-        genre_data.genres,
-        b.synopsis,
-        b.author_id,
-        a.name as author_name,
-        c.name as author_nationality,
-        c.iso_code as author_country_iso_code,
-        b.total_pages,
-        b.publication_year,
-        bs.internal_code as status_code,
-        b.current_reading_cycle,
-        b.score,
-        b.comment
-      FROM Books b
-      INNER JOIN Authors a ON b.author_id = a.id
-      LEFT JOIN Countries c ON a.nationality_id = c.id
-      INNER JOIN BookStatuses bs ON b.status_id = bs.id
-      LEFT JOIN BookTypes bt ON b.book_type_id = bt.id
-      OUTER APPLY (
-        SELECT STRING_AGG(g.name, '||') as genres
-        FROM BookGenres bg
-        INNER JOIN Genres g ON g.id = bg.genre_id
-        WHERE bg.book_id = b.id
-      ) genre_data
-      WHERE b.id = @bookId
-    `;
+    const fullResult = await transaction.query(
+      `${BOOK_DETAIL_SELECT} WHERE b.id = @bookId`,
+      { bookId: insertedRecord.id },
+    );
 
-    const fullResult = await request
-      .input("bookId", sql.Int, insertedRecord.id)
-      .query(fullBookQuery);
-
-    return Book.fromDatabase(fullResult.recordset[0]);
+    return Book.fromDatabase(fullResult.rows[0]);
   }
 
   /**
    * Replace book genres through the BookGenres junction table
    * @param {number} bookId - Book ID
    * @param {string[]|undefined} genres - Genre names
-   * @param {sql.Transaction} transaction - Active transaction
+   * @param {Object} transaction - Active transaction
    * @returns {Promise<void>}
    */
   async replaceBookGenres(bookId, genres, transaction) {
     const normalizedGenres = this.normalizeGenres(genres);
 
-    await new sql.Request(transaction)
-      .input("bookId", sql.Int, bookId)
-      .query("DELETE FROM BookGenres WHERE book_id = @bookId");
+    await transaction.query("DELETE FROM BookGenres WHERE book_id = @bookId", {
+      bookId,
+    });
 
     if (normalizedGenres.length === 0) {
       return;
@@ -558,49 +432,45 @@ export class BookRepository {
       transaction,
     );
 
-    const insertRequest = new sql.Request(transaction).input(
-      "bookId",
-      sql.Int,
-      bookId,
-    );
-
+    const params = { bookId };
     const values = genreIds.map((genreId, index) => {
       const paramName = `genreId${index}`;
-      insertRequest.input(paramName, sql.Int, genreId);
+      params[paramName] = genreId;
       return `(@bookId, @${paramName})`;
     });
 
-    await insertRequest.query(
+    await transaction.query(
       `INSERT INTO BookGenres (book_id, genre_id) VALUES ${values.join(", ")}`,
+      params,
     );
   }
 
   /**
    * Resolve genre IDs, creating missing genres when needed.
    * @param {string[]} genres - Normalized unique genre names
-   * @param {sql.Transaction} transaction - Active transaction
+   * @param {Object} transaction - Active transaction
    * @returns {Promise<number[]>}
    */
   async getOrCreateGenreIds(genres, transaction) {
     const genreIds = [];
 
     for (const genreName of genres) {
-      const existingResult = await new sql.Request(transaction)
-        .input("genreName", sql.NVarChar, genreName)
-        .query("SELECT id FROM Genres WHERE name = @genreName");
+      const existingResult = await transaction.query(
+        "SELECT id FROM Genres WHERE name = @genreName",
+        { genreName },
+      );
 
-      if (existingResult.recordset.length > 0) {
-        genreIds.push(existingResult.recordset[0].id);
+      if (existingResult.rows.length > 0) {
+        genreIds.push(existingResult.rows[0].id);
         continue;
       }
 
-      const insertedResult = await new sql.Request(transaction)
-        .input("genreName", sql.NVarChar, genreName)
-        .query(
-          "INSERT INTO Genres (name) OUTPUT INSERTED.id VALUES (@genreName)",
-        );
+      const insertedResult = await transaction.query(
+        "INSERT INTO Genres (name) VALUES (@genreName) RETURNING id",
+        { genreName },
+      );
 
-      genreIds.push(insertedResult.recordset[0].id);
+      genreIds.push(insertedResult.rows[0].id);
     }
 
     return genreIds;
@@ -610,7 +480,7 @@ export class BookRepository {
    * Resolve BookType ID from name.
    * BookTypes are predefined in the database, so this just looks up the ID.
    * @param {string|null|undefined} bookType - BookType name (e.g., "Novel", "Memoir")
-   * @param {sql.Transaction} transaction - Active transaction
+   * @param {Object} transaction - Active transaction
    * @returns {Promise<number|null>} BookType ID or null if not found or input is empty
    */
   async getBookTypeId(bookType, transaction) {
@@ -623,12 +493,13 @@ export class BookRepository {
       return null;
     }
 
-    const result = await new sql.Request(transaction)
-      .input("bookType", sql.NVarChar, trimmedType)
-      .query("SELECT id FROM BookTypes WHERE name = @bookType");
+    const result = await transaction.query(
+      "SELECT id FROM BookTypes WHERE name = @bookType",
+      { bookType: trimmedType },
+    );
 
-    if (result.recordset.length > 0) {
-      return result.recordset[0].id;
+    if (result.rows.length > 0) {
+      return result.rows[0].id;
     }
 
     // BookType not found in predefined list
@@ -670,24 +541,22 @@ export class BookRepository {
    * @returns {Promise<Object>} Global book statistics
    */
   async calculateGlobalKPIs() {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
       SELECT 
         COUNT(*) as total,
         SUM(CASE WHEN bs.internal_code = 'COMPLETED' THEN 1 ELSE 0 END) as completed,
         SUM(CASE WHEN bs.internal_code = 'ABANDONED' THEN 1 ELSE 0 END) as abandoned,
         SUM(CASE WHEN bs.internal_code = 'READING' THEN 1 ELSE 0 END) as reading,
-        SUM(CASE WHEN bs.internal_code = 'PENDING_SCORE' THEN 1 ELSE 0 END) as pendingScore,
-        SUM(CASE WHEN bs.internal_code = 'WISH_LIST' THEN 1 ELSE 0 END) as wishList,
-        AVG(CASE WHEN bs.internal_code IN ('COMPLETED', 'ABANDONED') AND b.score IS NOT NULL THEN b.score ELSE NULL END) as avgScore,
-        COUNT(CASE WHEN bs.internal_code IN ('COMPLETED', 'ABANDONED') AND b.score IS NOT NULL THEN 1 END) as booksRated
+        SUM(CASE WHEN bs.internal_code = 'PENDING_SCORE' THEN 1 ELSE 0 END) as "pendingScore",
+        SUM(CASE WHEN bs.internal_code = 'WISH_LIST' THEN 1 ELSE 0 END) as "wishList",
+        AVG(CASE WHEN bs.internal_code IN ('COMPLETED', 'ABANDONED') AND b.score IS NOT NULL THEN b.score ELSE NULL END) as "avgScore",
+        COUNT(CASE WHEN bs.internal_code IN ('COMPLETED', 'ABANDONED') AND b.score IS NOT NULL THEN 1 END) as "booksRated"
       FROM Books b
       INNER JOIN BookStatuses bs ON b.status_id = bs.id
     `;
 
-    const result = await pool.request().query(query);
-    return result.recordset[0];
+    const result = await this.databaseClient.query(query);
+    return result.rows[0];
   }
 
   /**
@@ -696,11 +565,9 @@ export class BookRepository {
    * @returns {Promise<number|null>} Average days or null if no completed books
    */
   async getAverageDaysToComplete() {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
       SELECT 
-        AVG(DATEDIFF(DAY, first_session, last_session)) as average_days
+        TRUNC(AVG(((last_session AT TIME ZONE 'UTC')::date - (first_session AT TIME ZONE 'UTC')::date))) as average_days
       FROM (
         SELECT 
           b.id,
@@ -715,8 +582,8 @@ export class BookRepository {
       ) as completed_books
     `;
 
-    const result = await pool.request().query(query);
-    return result.recordset[0].average_days || null;
+    const result = await this.databaseClient.query(query);
+    return result.rows[0].average_days || null;
   }
 
   /**
@@ -724,12 +591,10 @@ export class BookRepository {
    * @returns {Promise<Object>} Completed-books insights
    */
   async getCompletedLibraryInsights() {
-    const pool = await this.mssqlClient.getConnection();
-
     const [mostReadAuthorResult, speedResult, lengthResult, ratingResult] =
       await Promise.all([
-        pool.request().query(`
-          SELECT TOP 1
+        this.databaseClient.query(`
+          SELECT 
             a.name as author_name,
             COUNT(*) as books_completed
           FROM Books b
@@ -738,13 +603,14 @@ export class BookRepository {
           WHERE bs.internal_code = 'COMPLETED'
           GROUP BY a.name
           ORDER BY books_completed DESC, a.name ASC
+          LIMIT 1
         `),
-        pool.request().query(`
+        this.databaseClient.query(`
           SELECT
             b.id,
             b.title,
             a.name as author_name,
-            ISNULL(b.total_pages, stats.total_pages_read) as total_pages,
+            COALESCE(b.total_pages, stats.total_pages_read) as total_pages,
             stats.days_to_finish,
             stats.pages_per_day
           FROM Books b
@@ -754,16 +620,16 @@ export class BookRepository {
             SELECT
               rs.book_id,
               SUM(rs.pages_read) as total_pages_read,
-              DATEDIFF(DAY, MIN(rs.occurred_at), MAX(rs.occurred_at)) + 1 as days_to_finish,
-              CAST(SUM(rs.pages_read) AS FLOAT) /
-                NULLIF(DATEDIFF(DAY, MIN(rs.occurred_at), MAX(rs.occurred_at)) + 1, 0) as pages_per_day
+              ((MAX(rs.occurred_at) AT TIME ZONE 'UTC')::date - (MIN(rs.occurred_at) AT TIME ZONE 'UTC')::date) + 1 as days_to_finish,
+              SUM(rs.pages_read)::double precision /
+                NULLIF(((MAX(rs.occurred_at) AT TIME ZONE 'UTC')::date - (MIN(rs.occurred_at) AT TIME ZONE 'UTC')::date) + 1, 0) as pages_per_day
             FROM ReadingSessions rs
             GROUP BY rs.book_id
           ) stats ON stats.book_id = b.id
           WHERE bs.internal_code = 'COMPLETED'
           ORDER BY stats.pages_per_day DESC, b.title ASC
         `),
-        pool.request().query(`
+        this.databaseClient.query(`
           SELECT
             b.id,
             b.title,
@@ -775,7 +641,7 @@ export class BookRepository {
           WHERE bs.internal_code = 'COMPLETED' AND b.total_pages IS NOT NULL
           ORDER BY b.total_pages DESC, b.title ASC
         `),
-        pool.request().query(`
+        this.databaseClient.query(`
           SELECT
             b.id,
             b.title,
@@ -789,10 +655,10 @@ export class BookRepository {
         `),
       ]);
 
-    const mostReadAuthorRow = mostReadAuthorResult.recordset[0];
-    const speedRows = speedResult.recordset;
-    const lengthRows = lengthResult.recordset;
-    const ratingRows = ratingResult.recordset;
+    const mostReadAuthorRow = mostReadAuthorResult.rows[0];
+    const speedRows = speedResult.rows;
+    const lengthRows = lengthResult.rows;
+    const ratingRows = ratingResult.rows;
 
     const fastestBookRow = speedRows[0];
     const slowestBookRow =

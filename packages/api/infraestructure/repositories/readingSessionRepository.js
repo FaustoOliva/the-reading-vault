@@ -13,36 +13,34 @@
  * - Receives DB session/transaction explicitly when needed
  */
 
-import sql from "mssql";
 import { ReadingSession } from "../../models/ReadingSession.js";
 
 export class ReadingSessionRepository {
-  constructor(mssqlClient) {
-    this.mssqlClient = mssqlClient;
+  constructor(databaseClient) {
+    this.databaseClient = databaseClient;
   }
 
   /**
    * Create a new reading session within a transaction
    * @param {Object} data - Session data
-   * @param {sql.Transaction} transaction - Active transaction
+   * @param {Object} transaction - Active transaction
    * @returns {Promise<ReadingSession>}
    */
   async create(data, transaction) {
     const query = `
       INSERT INTO ReadingSessions (book_id, pages_read, reading_cycle, occurred_at, created_at)
-      OUTPUT INSERTED.*
-      VALUES (@bookId, @pagesRead, @readingCycle, @occurredAt, GETDATE())
+      VALUES (@bookId, @pagesRead, @readingCycle, @occurredAt, now())
+      RETURNING *
     `;
 
-    const result = await transaction
-      .request()
-      .input("bookId", sql.Int, data.bookId)
-      .input("pagesRead", sql.Int, data.pagesRead)
-      .input("readingCycle", sql.Int, data.readingCycle)
-      .input("occurredAt", sql.DateTime, data.occurredAt || new Date())
-      .query(query);
+    const result = await transaction.query(query, {
+      bookId: data.bookId,
+      pagesRead: data.pagesRead,
+      readingCycle: data.readingCycle,
+      occurredAt: data.occurredAt || new Date(),
+    });
 
-    return ReadingSession.fromDatabase(result.recordset[0]);
+    return ReadingSession.fromDatabase(result.rows[0]);
   }
 
   /**
@@ -51,8 +49,6 @@ export class ReadingSessionRepository {
    * @returns {Promise<ReadingSession[]>}
    */
   async getByBookId(bookId) {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
       SELECT 
         id,
@@ -66,14 +62,9 @@ export class ReadingSessionRepository {
       ORDER BY occurred_at DESC
     `;
 
-    const result = await pool
-      .request()
-      .input("bookId", sql.Int, bookId)
-      .query(query);
+    const result = await this.databaseClient.query(query, { bookId });
 
-    return result.recordset.map((record) =>
-      ReadingSession.fromDatabase(record),
-    );
+    return result.rows.map((record) => ReadingSession.fromDatabase(record));
   }
 
   /**
@@ -83,21 +74,18 @@ export class ReadingSessionRepository {
    * @returns {Promise<number>}
    */
   async getTotalPagesInCycle(bookId, currentCycle) {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
-      SELECT ISNULL(SUM(pages_read), 0) as total
+      SELECT COALESCE(SUM(pages_read), 0) as total
       FROM ReadingSessions
       WHERE book_id = @bookId AND reading_cycle = @cycle
     `;
 
-    const result = await pool
-      .request()
-      .input("bookId", sql.Int, bookId)
-      .input("cycle", sql.Int, currentCycle)
-      .query(query);
+    const result = await this.databaseClient.query(query, {
+      bookId,
+      cycle: currentCycle,
+    });
 
-    return result.recordset[0].total;
+    return result.rows[0].total;
   }
 
   /**
@@ -107,25 +95,22 @@ export class ReadingSessionRepository {
    * @returns {Promise<Object>} Current cycle stats
    */
   async getCurrentCycleStats(bookId, currentCycle) {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
       SELECT 
         COUNT(*) as sessions_count,
         MIN(occurred_at) as first_session_date,
         MAX(occurred_at) as last_session_date,
-        ISNULL(SUM(pages_read), 0) as pages_read
+        COALESCE(SUM(pages_read), 0) as pages_read
       FROM ReadingSessions
       WHERE book_id = @bookId AND reading_cycle = @currentCycle
     `;
 
-    const result = await pool
-      .request()
-      .input("bookId", sql.Int, bookId)
-      .input("currentCycle", sql.Int, currentCycle)
-      .query(query);
+    const result = await this.databaseClient.query(query, {
+      bookId,
+      currentCycle,
+    });
 
-    const record = result.recordset[0];
+    const record = result.rows[0];
 
     return {
       sessions_count: record.sessions_count,
@@ -141,8 +126,6 @@ export class ReadingSessionRepository {
    * @returns {Promise<Array>} Reading cycle summaries
    */
   async getCycleHistory(bookId) {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
       SELECT 
         reading_cycle as cycle_number,
@@ -150,19 +133,15 @@ export class ReadingSessionRepository {
         SUM(pages_read) as total_pages_read,
         MIN(occurred_at) as first_session,
         MAX(occurred_at) as last_session,
-        DATEDIFF(DAY, MIN(occurred_at), MAX(occurred_at)) as duration_days
+        ((MAX(occurred_at) AT TIME ZONE 'UTC')::date - (MIN(occurred_at) AT TIME ZONE 'UTC')::date) as duration_days
       FROM ReadingSessions
       WHERE book_id = @bookId
       GROUP BY reading_cycle
       ORDER BY reading_cycle ASC
     `;
 
-    const result = await pool
-      .request()
-      .input("bookId", sql.Int, bookId)
-      .query(query);
-
-    return result.recordset;
+    const result = await this.databaseClient.query(query, { bookId });
+    return result.rows;
   }
 
   /**
@@ -171,21 +150,19 @@ export class ReadingSessionRepository {
    * @returns {Promise<Object>} Global session statistics
    */
   async calculateGlobalMetrics() {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
       SELECT 
-        COUNT(*) as totalSessions,
-        ISNULL(SUM(pages_read), 0) as totalPages,
-        COUNT(DISTINCT book_id) as booksWithSessions,
-        MIN(occurred_at) as firstSessionDate,
-        MAX(occurred_at) as lastSessionDate,
-        COUNT(DISTINCT CAST(occurred_at AS DATE)) as readingDays
+        COUNT(*) as "totalSessions",
+        COALESCE(SUM(pages_read), 0) as "totalPages",
+        COUNT(DISTINCT book_id) as "booksWithSessions",
+        MIN(occurred_at) as "firstSessionDate",
+        MAX(occurred_at) as "lastSessionDate",
+        COUNT(DISTINCT (occurred_at AT TIME ZONE 'UTC')::date) as "readingDays"
       FROM ReadingSessions
     `;
 
-    const result = await pool.request().query(query);
-    return result.recordset[0];
+    const result = await this.databaseClient.query(query);
+    return result.rows[0];
   }
 
   /**
@@ -193,24 +170,22 @@ export class ReadingSessionRepository {
    * @returns {Promise<Object>} Global completed-book session statistics
    */
   async calculateCompletedBooksMetrics() {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
       SELECT 
-        COUNT(*) as totalSessions,
-        ISNULL(SUM(rs.pages_read), 0) as totalPages,
-        COUNT(DISTINCT rs.book_id) as booksWithSessions,
-        MIN(rs.occurred_at) as firstSessionDate,
-        MAX(rs.occurred_at) as lastSessionDate,
-        COUNT(DISTINCT CAST(rs.occurred_at AS DATE)) as readingDays
+        COUNT(*) as "totalSessions",
+        COALESCE(SUM(rs.pages_read), 0) as "totalPages",
+        COUNT(DISTINCT rs.book_id) as "booksWithSessions",
+        MIN(rs.occurred_at) as "firstSessionDate",
+        MAX(rs.occurred_at) as "lastSessionDate",
+        COUNT(DISTINCT (rs.occurred_at AT TIME ZONE 'UTC')::date) as "readingDays"
       FROM ReadingSessions rs
       INNER JOIN Books b ON b.id = rs.book_id
       INNER JOIN BookStatuses bs ON b.status_id = bs.id
       WHERE bs.internal_code = 'COMPLETED'
     `;
 
-    const result = await pool.request().query(query);
-    return result.recordset[0];
+    const result = await this.databaseClient.query(query);
+    return result.rows[0];
   }
 
   /**
@@ -218,16 +193,14 @@ export class ReadingSessionRepository {
    * @returns {Promise<Array>} Sessions with dates
    */
   async getAllSessionDates() {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
-      SELECT DISTINCT CAST(occurred_at AS DATE) as session_date
+      SELECT DISTINCT (occurred_at AT TIME ZONE 'UTC')::date as session_date
       FROM ReadingSessions
       ORDER BY session_date DESC
     `;
 
-    const result = await pool.request().query(query);
-    return result.recordset.map((r) => r.session_date);
+    const result = await this.databaseClient.query(query);
+    return result.rows.map((r) => r.session_date);
   }
 
   /**
@@ -235,10 +208,8 @@ export class ReadingSessionRepository {
    * @returns {Promise<Array<Date>>} Session dates sorted desc
    */
   async getCompletedSessionDates() {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
-      SELECT DISTINCT CAST(rs.occurred_at AS DATE) as session_date
+      SELECT DISTINCT (rs.occurred_at AT TIME ZONE 'UTC')::date as session_date
       FROM ReadingSessions rs
       INNER JOIN Books b ON b.id = rs.book_id
       INNER JOIN BookStatuses bs ON b.status_id = bs.id
@@ -246,8 +217,8 @@ export class ReadingSessionRepository {
       ORDER BY session_date DESC
     `;
 
-    const result = await pool.request().query(query);
-    return result.recordset.map((r) => r.session_date);
+    const result = await this.databaseClient.query(query);
+    return result.rows.map((r) => r.session_date);
   }
 
   /**
@@ -256,28 +227,22 @@ export class ReadingSessionRepository {
    * @returns {Promise<Array>} Cycle statistics
    */
   async getStatsByBook(bookId) {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
       SELECT 
-        reading_cycle as cycleNumber,
-        MIN(occurred_at) as firstSession,
-        MAX(occurred_at) as lastSession,
-        SUM(pages_read) as totalPages,
+        reading_cycle as "cycleNumber",
+        MIN(occurred_at) as "firstSession",
+        MAX(occurred_at) as "lastSession",
+        SUM(pages_read) as "totalPages",
         COUNT(*) as sessions,
-        DATEDIFF(DAY, MIN(occurred_at), MAX(occurred_at)) + 1 as durationDays
+        ((MAX(occurred_at) AT TIME ZONE 'UTC')::date - (MIN(occurred_at) AT TIME ZONE 'UTC')::date) + 1 as "durationDays"
       FROM ReadingSessions
       WHERE book_id = @bookId
       GROUP BY reading_cycle
       ORDER BY reading_cycle ASC
     `;
 
-    const result = await pool
-      .request()
-      .input("bookId", sql.Int, bookId)
-      .query(query);
-
-    return result.recordset;
+    const result = await this.databaseClient.query(query, { bookId });
+    return result.rows;
   }
 
   /**
@@ -286,25 +251,19 @@ export class ReadingSessionRepository {
    * @returns {Promise<Object>} Overall statistics
    */
   async getOverallStatsByBook(bookId) {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
       SELECT 
-        ISNULL(SUM(pages_read), 0) as totalPagesRead,
-        COUNT(*) as totalSessions,
-        COUNT(DISTINCT reading_cycle) as totalCycles,
-        MIN(occurred_at) as firstSession,
-        MAX(occurred_at) as lastSession
+        COALESCE(SUM(pages_read), 0) as "totalPagesRead",
+        COUNT(*) as "totalSessions",
+        COUNT(DISTINCT reading_cycle) as "totalCycles",
+        MIN(occurred_at) as "firstSession",
+        MAX(occurred_at) as "lastSession"
       FROM ReadingSessions
       WHERE book_id = @bookId
     `;
 
-    const result = await pool
-      .request()
-      .input("bookId", sql.Int, bookId)
-      .query(query);
-
-    return result.recordset[0];
+    const result = await this.databaseClient.query(query, { bookId });
+    return result.rows[0];
   }
 
   /**
@@ -312,10 +271,8 @@ export class ReadingSessionRepository {
    * @returns {Promise<Object|null>} Latest session with book data or null
    */
   async getRecentWithBookInfo() {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
-      SELECT TOP 1
+      SELECT 
         rs.id,
         rs.book_id,
         rs.reading_cycle,
@@ -328,15 +285,16 @@ export class ReadingSessionRepository {
       INNER JOIN Books b ON b.id = rs.book_id
       INNER JOIN Authors a ON b.author_id = a.id
       ORDER BY rs.occurred_at DESC
+      LIMIT 1
     `;
 
-    const result = await pool.request().query(query);
+    const result = await this.databaseClient.query(query);
 
-    if (!result.recordset[0]) {
+    if (!result.rows[0]) {
       return null;
     }
 
-    const record = result.recordset[0];
+    const record = result.rows[0];
 
     return {
       session: ReadingSession.fromDatabase(record),

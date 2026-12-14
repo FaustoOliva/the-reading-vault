@@ -15,17 +15,16 @@
  * - Returns updated Book entity
  */
 
-import sql from "mssql";
 import { NotFoundError } from "../errors/index.js";
 
 export class ReopenBookService {
   constructor(
-    mssqlClient,
+    databaseClient,
     bookRepository,
     bookStatusHistoryRepository,
     getReaderProfileService,
   ) {
-    this.mssqlClient = mssqlClient;
+    this.databaseClient = databaseClient;
     this.bookRepository = bookRepository;
     this.bookStatusHistoryRepository = bookStatusHistoryRepository;
     this.getReaderProfileService = getReaderProfileService;
@@ -48,14 +47,9 @@ export class ReopenBookService {
     book.ensureCanBeReopened();
 
     // Step 3: Reopen book within transaction
-    const pool = await this.mssqlClient.getConnection();
-    const transaction = new sql.Transaction(pool);
+    const newCycle = book.currentReadingCycle + 1;
 
-    try {
-      await transaction.begin();
-
-      const newCycle = book.currentReadingCycle + 1;
-
+    await this.databaseClient.withTransaction(async (transaction) => {
       // 3.1 Update book status and increment cycle
       await this.bookRepository.updateStatus(
         bookId,
@@ -74,16 +68,9 @@ export class ReopenBookService {
         },
         transaction,
       );
+    });
 
-      await transaction.commit();
-
-      // Step 4: Return updated book
-      const updatedBook = await this.bookRepository.getById(bookId);
-
-      return updatedBook;
-    } catch (error) {
-      await transaction.rollback();
-      throw error;
-    }
+    // Step 4: Return updated book
+    return this.bookRepository.getById(bookId);
   }
 }

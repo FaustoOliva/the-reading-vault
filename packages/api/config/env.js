@@ -3,29 +3,11 @@
  * Validates required environment variables on startup
  */
 
-const requiredEnvVars = [
-  "DB_USER",
-  "DB_PASSWORD",
-  "DB_HOST",
-  "DB_PORT",
-  "DB_NAME",
-  "ALLOWED_ORIGINS",
-];
+const requiredEnvVars = ["DATABASE_URL", "ALLOWED_ORIGINS"];
 
 const optionalEnvVars = {
-  DB_ENCRYPT: false,
-  DB_TRUST_CERT: true,
   NODE_ENV: "development",
 };
-
-function toBool(value, fallback) {
-  if (value === undefined || value === null) return fallback;
-  if (typeof value === "boolean") return value;
-  const normalized = String(value).toLowerCase();
-  if (normalized === "true" || normalized === "1") return true;
-  if (normalized === "false" || normalized === "0") return false;
-  return fallback;
-}
 
 export function validateEnv() {
   const missing = [];
@@ -51,18 +33,7 @@ export const config = {
   ),
 
   database: {
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD,
-    server: process.env.DB_HOST,
-    port: parseInt(process.env.DB_PORT, 10),
-    database: process.env.DB_NAME,
-    options: {
-      encrypt: toBool(process.env.DB_ENCRYPT, optionalEnvVars.DB_ENCRYPT),
-      trustServerCertificate: toBool(
-        process.env.DB_TRUST_CERT,
-        optionalEnvVars.DB_TRUST_CERT,
-      ),
-    },
+    connectionString: process.env.DATABASE_URL,
   },
 
   cors: {

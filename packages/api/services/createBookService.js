@@ -17,19 +17,18 @@
  * - Supports all valid BookStatus values for legacy imports
  */
 
-import sql from "mssql";
 import { ConflictError } from "../errors/index.js";
 import { BookStatus } from "@reading-vault/common";
 
 export class CreateBookService {
   constructor(
-    mssqlClient,
+    databaseClient,
     bookRepository,
     authorRepository,
     countryRepository,
     bookStatusHistoryRepository,
   ) {
-    this.mssqlClient = mssqlClient;
+    this.databaseClient = databaseClient;
     this.bookRepository = bookRepository;
     this.authorRepository = authorRepository;
     this.countryRepository = countryRepository;
@@ -84,13 +83,8 @@ export class CreateBookService {
     const needsAuthorCreation = !authorRecord;
     const needsCountryCreation = author.nationality && !countryId;
 
-    // Step 4: Begin transaction for writes
-    const pool = await this.mssqlClient.getConnection();
-    const transaction = new sql.Transaction(pool);
-
-    try {
-      await transaction.begin();
-
+    // Step 4: Run writes inside a single transaction
+    return await this.databaseClient.withTransaction(async (transaction) => {
       // Create country if needed
       if (needsCountryCreation) {
         const country = await this.countryRepository.create(
@@ -112,15 +106,11 @@ export class CreateBookService {
       const targetStatus = status || BookStatus.WISH_LIST;
 
       // Get status ID for target status
-      const request = new sql.Request(transaction);
-      const statusResult = await request.input(
-        "statusCode",
-        sql.NVarChar,
-        targetStatus,
-      ).query(`
-          SELECT id FROM BookStatuses WHERE internal_code = @statusCode
-        `);
-      const statusId = statusResult.recordset[0].id;
+      const statusResult = await transaction.query(
+        "SELECT id FROM BookStatuses WHERE internal_code = @statusCode",
+        { statusCode: targetStatus },
+      );
+      const statusId = statusResult.rows[0].id;
 
       // Step 6: Create book
       const book = await this.bookRepository.create(
@@ -151,12 +141,7 @@ export class CreateBookService {
         transaction,
       );
 
-      await transaction.commit();
-
       return book;
-    } catch (error) {
-      await transaction.rollback();
-      throw error;
-    }
+    });
   }
 }
