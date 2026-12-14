@@ -10,29 +10,69 @@
  * - Rollback guarantees
  *
  * Note: These are integration tests that simulate real transaction scenarios.
- * They test the interaction between services, transactions, and error handling.
+ * They test the interaction between services, the database client port, and error handling.
  */
 
-import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
-import sql from "mssql";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { LogReadingSessionService } from "../services/logReadingSessionService.js";
 import { Book } from "../models/Book.js";
 import { BookStatus } from "@reading-vault/common";
 import { ReadingSession } from "../models/ReadingSession.js";
 
+const createTransactionalClient = ({ rollbackError = null } = {}) => {
+  const state = {
+    commits: 0,
+    rollbacks: 0,
+    transactionCount: 0,
+  };
+
+  const transaction = {
+    query: vi.fn().mockResolvedValue({ rows: [], rowCount: 0 }),
+  };
+
+  const client = {
+    query: vi.fn().mockResolvedValue({ rows: [], rowCount: 0 }),
+    withTransaction: vi.fn(async (callback) => {
+      state.transactionCount += 1;
+
+      try {
+        const result = await callback(transaction);
+        state.commits += 1;
+        return result;
+      } catch (error) {
+        state.rollbacks += 1;
+        if (rollbackError) {
+          throw rollbackError;
+        }
+        throw error;
+      }
+    }),
+  };
+
+  return { client, transaction, state };
+};
+
 describe("Transaction Integration Tests", () => {
-  let mockMssqlClient;
+  let databaseHarness;
+  let mockDatabaseClient;
   let mockBookRepository;
   let mockReadingSessionRepository;
   let mockBookStatusHistoryRepository;
   let service;
 
+  const createService = (client) =>
+    new LogReadingSessionService(
+      client,
+      mockBookRepository,
+      mockReadingSessionRepository,
+      mockBookStatusHistoryRepository,
+    );
+
   beforeEach(() => {
     vi.clearAllMocks();
 
-    mockMssqlClient = {
-      getConnection: vi.fn(),
-    };
+    databaseHarness = createTransactionalClient();
+    mockDatabaseClient = databaseHarness.client;
 
     mockBookRepository = {
       getById: vi.fn(),
@@ -48,34 +88,12 @@ describe("Transaction Integration Tests", () => {
       create: vi.fn(),
     };
 
-    service = new LogReadingSessionService(
-      mockMssqlClient,
-      mockBookRepository,
-      mockReadingSessionRepository,
-      mockBookStatusHistoryRepository,
-    );
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
+    service = createService(mockDatabaseClient);
   });
 
   describe("Transaction Timeout Handling", () => {
     it("should rollback transaction when operation times out", async () => {
       // Arrange
-      const mockTransaction = {
-        begin: vi.fn().mockResolvedValue(undefined),
-        commit: vi.fn().mockResolvedValue(undefined),
-        rollback: vi.fn().mockResolvedValue(undefined),
-      };
-
-      const mockPool = {};
-      mockMssqlClient.getConnection.mockResolvedValue(mockPool);
-
-      // Mock sql.Transaction constructor
-      const originalTransaction = sql.Transaction;
-      sql.Transaction = vi.fn(() => mockTransaction);
-
       const book = new Book({
         id: 1,
         title: "Test Book",
@@ -91,7 +109,7 @@ describe("Transaction Integration Tests", () => {
       mockBookRepository.getById.mockResolvedValue(book);
       mockReadingSessionRepository.getTotalPagesInCycle.mockResolvedValue(50);
 
-      // Simulate timeout error from SQL Server
+      // Simulate timeout error from the database driver
       const timeoutError = new Error(
         "Timeout: Request failed to complete in 30000ms",
       );
@@ -107,34 +125,15 @@ describe("Transaction Integration Tests", () => {
       // Act & Assert
       await expect(service.execute(input)).rejects.toThrow(timeoutError);
 
-      // Verify transaction lifecycle
-      expect(mockTransaction.begin).toHaveBeenCalledTimes(1);
-      expect(mockTransaction.rollback).toHaveBeenCalledTimes(1);
-      expect(mockTransaction.commit).not.toHaveBeenCalled();
-
-      // Restore original
-      sql.Transaction = originalTransaction;
+      // Verify transaction lifecycle through the adapter
+      expect(mockDatabaseClient.withTransaction).toHaveBeenCalledTimes(1);
+      expect(databaseHarness.state.transactionCount).toBe(1);
+      expect(databaseHarness.state.rollbacks).toBe(1);
+      expect(databaseHarness.state.commits).toBe(0);
     });
 
     it("should handle multiple concurrent timeout scenarios correctly", async () => {
       // Arrange
-      const createMockTransaction = () => ({
-        begin: vi.fn().mockResolvedValue(undefined),
-        commit: vi.fn().mockResolvedValue(undefined),
-        rollback: vi.fn().mockResolvedValue(undefined),
-      });
-
-      const mockTransaction1 = createMockTransaction();
-      const mockTransaction2 = createMockTransaction();
-      const transactions = [mockTransaction1, mockTransaction2];
-      let transactionIndex = 0;
-
-      const mockPool = {};
-      mockMssqlClient.getConnection.mockResolvedValue(mockPool);
-
-      const originalTransaction = sql.Transaction;
-      sql.Transaction = vi.fn(() => transactions[transactionIndex++]);
-
       const book = new Book({
         id: 1,
         title: "Test Book",
@@ -150,7 +149,7 @@ describe("Transaction Integration Tests", () => {
       mockBookRepository.getById.mockResolvedValue(book);
       mockReadingSessionRepository.getTotalPagesInCycle.mockResolvedValue(50);
 
-      // First call times out
+      // Both calls time out
       const timeoutError = new Error("Timeout");
       timeoutError.code = "ETIMEOUT";
       mockReadingSessionRepository.create
@@ -174,30 +173,15 @@ describe("Transaction Integration Tests", () => {
       expect(results[1].status).toBe("rejected");
 
       // Both transactions should rollback
-      expect(mockTransaction1.rollback).toHaveBeenCalled();
-      expect(mockTransaction2.rollback).toHaveBeenCalled();
-      expect(mockTransaction1.commit).not.toHaveBeenCalled();
-      expect(mockTransaction2.commit).not.toHaveBeenCalled();
-
-      sql.Transaction = originalTransaction;
+      expect(databaseHarness.state.transactionCount).toBe(2);
+      expect(databaseHarness.state.rollbacks).toBe(2);
+      expect(databaseHarness.state.commits).toBe(0);
     });
   });
 
   describe("Deadlock Detection and Handling", () => {
     it("should rollback transaction when deadlock is detected", async () => {
       // Arrange
-      const mockTransaction = {
-        begin: vi.fn().mockResolvedValue(undefined),
-        commit: vi.fn().mockResolvedValue(undefined),
-        rollback: vi.fn().mockResolvedValue(undefined),
-      };
-
-      const mockPool = {};
-      mockMssqlClient.getConnection.mockResolvedValue(mockPool);
-
-      const originalTransaction = sql.Transaction;
-      sql.Transaction = vi.fn(() => mockTransaction);
-
       const book = new Book({
         id: 1,
         title: "Test Book",
@@ -213,10 +197,9 @@ describe("Transaction Integration Tests", () => {
       mockBookRepository.getById.mockResolvedValue(book);
       mockReadingSessionRepository.getTotalPagesInCycle.mockResolvedValue(50);
 
-      // Simulate SQL Server deadlock error (Error 1205)
+      // Simulate database deadlock error
       const deadlockError = new Error("Transaction was deadlocked");
-      deadlockError.code = "EREQUEST";
-      deadlockError.number = 1205; // SQL Server deadlock error number
+      deadlockError.code = "40P01";
       mockReadingSessionRepository.create.mockRejectedValue(deadlockError);
 
       const input = {
@@ -229,27 +212,14 @@ describe("Transaction Integration Tests", () => {
       await expect(service.execute(input)).rejects.toThrow(deadlockError);
 
       // Verify transaction was rolled back
-      expect(mockTransaction.begin).toHaveBeenCalledTimes(1);
-      expect(mockTransaction.rollback).toHaveBeenCalledTimes(1);
-      expect(mockTransaction.commit).not.toHaveBeenCalled();
-
-      sql.Transaction = originalTransaction;
+      expect(mockDatabaseClient.withTransaction).toHaveBeenCalledTimes(1);
+      expect(databaseHarness.state.transactionCount).toBe(1);
+      expect(databaseHarness.state.rollbacks).toBe(1);
+      expect(databaseHarness.state.commits).toBe(0);
     });
 
     it("should handle deadlock in status update operation", async () => {
       // Arrange
-      const mockTransaction = {
-        begin: vi.fn().mockResolvedValue(undefined),
-        commit: vi.fn().mockResolvedValue(undefined),
-        rollback: vi.fn().mockResolvedValue(undefined),
-      };
-
-      const mockPool = {};
-      mockMssqlClient.getConnection.mockResolvedValue(mockPool);
-
-      const originalTransaction = sql.Transaction;
-      sql.Transaction = vi.fn(() => mockTransaction);
-
       const book = new Book({
         id: 1,
         title: "Test Book",
@@ -277,8 +247,7 @@ describe("Transaction Integration Tests", () => {
 
       // Deadlock happens during status update (transition scenario)
       const deadlockError = new Error("Transaction deadlock");
-      deadlockError.code = "EREQUEST";
-      deadlockError.number = 1205;
+      deadlockError.code = "40P01";
       mockBookRepository.updateStatus.mockRejectedValue(deadlockError);
 
       const input = {
@@ -291,30 +260,16 @@ describe("Transaction Integration Tests", () => {
       await expect(service.execute(input)).rejects.toThrow(deadlockError);
 
       // Verify rollback occurred even though first operation succeeded
-      expect(mockTransaction.begin).toHaveBeenCalledTimes(1);
+      expect(databaseHarness.state.transactionCount).toBe(1);
       expect(mockReadingSessionRepository.create).toHaveBeenCalled();
-      expect(mockTransaction.rollback).toHaveBeenCalledTimes(1);
-      expect(mockTransaction.commit).not.toHaveBeenCalled();
-
-      sql.Transaction = originalTransaction;
+      expect(databaseHarness.state.rollbacks).toBe(1);
+      expect(databaseHarness.state.commits).toBe(0);
     });
   });
 
   describe("Transaction Lock Timeout", () => {
     it("should handle lock timeout when waiting for resource", async () => {
       // Arrange
-      const mockTransaction = {
-        begin: vi.fn().mockResolvedValue(undefined),
-        commit: vi.fn().mockResolvedValue(undefined),
-        rollback: vi.fn().mockResolvedValue(undefined),
-      };
-
-      const mockPool = {};
-      mockMssqlClient.getConnection.mockResolvedValue(mockPool);
-
-      const originalTransaction = sql.Transaction;
-      sql.Transaction = vi.fn(() => mockTransaction);
-
       const book = new Book({
         id: 1,
         title: "Test Book",
@@ -330,12 +285,11 @@ describe("Transaction Integration Tests", () => {
       mockBookRepository.getById.mockResolvedValue(book);
       mockReadingSessionRepository.getTotalPagesInCycle.mockResolvedValue(50);
 
-      // Simulate lock timeout (SQL Server error 1222)
+      // Simulate lock timeout error from the database driver
       const lockTimeoutError = new Error(
         "Lock request timeout period exceeded",
       );
-      lockTimeoutError.code = "EREQUEST";
-      lockTimeoutError.number = 1222;
+      lockTimeoutError.code = "55P03";
       mockReadingSessionRepository.create.mockRejectedValue(lockTimeoutError);
 
       const input = {
@@ -348,29 +302,15 @@ describe("Transaction Integration Tests", () => {
       await expect(service.execute(input)).rejects.toThrow(lockTimeoutError);
 
       // Verify proper rollback
-      expect(mockTransaction.begin).toHaveBeenCalledTimes(1);
-      expect(mockTransaction.rollback).toHaveBeenCalledTimes(1);
-      expect(mockTransaction.commit).not.toHaveBeenCalled();
-
-      sql.Transaction = originalTransaction;
+      expect(databaseHarness.state.transactionCount).toBe(1);
+      expect(databaseHarness.state.rollbacks).toBe(1);
+      expect(databaseHarness.state.commits).toBe(0);
     });
   });
 
   describe("Transaction Rollback Guarantees", () => {
     it("should rollback on any error during transaction", async () => {
       // Arrange
-      const mockTransaction = {
-        begin: vi.fn().mockResolvedValue(undefined),
-        commit: vi.fn().mockResolvedValue(undefined),
-        rollback: vi.fn().mockResolvedValue(undefined),
-      };
-
-      const mockPool = {};
-      mockMssqlClient.getConnection.mockResolvedValue(mockPool);
-
-      const originalTransaction = sql.Transaction;
-      sql.Transaction = vi.fn(() => mockTransaction);
-
       const book = new Book({
         id: 1,
         title: "Test Book",
@@ -400,26 +340,17 @@ describe("Transaction Integration Tests", () => {
       await expect(service.execute(input)).rejects.toThrow(databaseError);
 
       // Verify rollback guarantees
-      expect(mockTransaction.begin).toHaveBeenCalledTimes(1);
-      expect(mockTransaction.rollback).toHaveBeenCalledTimes(1);
-      expect(mockTransaction.commit).not.toHaveBeenCalled();
-
-      sql.Transaction = originalTransaction;
+      expect(databaseHarness.state.transactionCount).toBe(1);
+      expect(databaseHarness.state.rollbacks).toBe(1);
+      expect(databaseHarness.state.commits).toBe(0);
     });
 
     it("should not commit if rollback fails", async () => {
       // Arrange
-      const mockTransaction = {
-        begin: vi.fn().mockResolvedValue(undefined),
-        commit: vi.fn().mockResolvedValue(undefined),
-        rollback: vi.fn().mockRejectedValue(new Error("Rollback failed")),
-      };
-
-      const mockPool = {};
-      mockMssqlClient.getConnection.mockResolvedValue(mockPool);
-
-      const originalTransaction = sql.Transaction;
-      sql.Transaction = vi.fn(() => mockTransaction);
+      const failingHarness = createTransactionalClient({
+        rollbackError: new Error("Rollback failed"),
+      });
+      const failingService = createService(failingHarness.client);
 
       const book = new Book({
         id: 1,
@@ -446,36 +377,20 @@ describe("Transaction Integration Tests", () => {
       };
 
       // Act & Assert
-      await expect(service.execute(input)).rejects.toThrow();
+      await expect(failingService.execute(input)).rejects.toThrow(
+        "Rollback failed",
+      );
 
-      // Verify commit was never called
-      expect(mockTransaction.commit).not.toHaveBeenCalled();
-      expect(mockTransaction.rollback).toHaveBeenCalledTimes(1);
-
-      sql.Transaction = originalTransaction;
+      // Verify commit was never reached
+      expect(failingHarness.state.commits).toBe(0);
+      expect(failingHarness.state.rollbacks).toBe(1);
+      expect(failingHarness.client.withTransaction).toHaveBeenCalledTimes(1);
     });
   });
 
   describe("Concurrent Transaction Conflicts", () => {
     it("should handle concurrent modifications to same resource", async () => {
       // Arrange
-      const createMockTransaction = () => ({
-        begin: vi.fn().mockResolvedValue(undefined),
-        commit: vi.fn().mockResolvedValue(undefined),
-        rollback: vi.fn().mockResolvedValue(undefined),
-      });
-
-      const mockTransaction1 = createMockTransaction();
-      const mockTransaction2 = createMockTransaction();
-      const transactions = [mockTransaction1, mockTransaction2];
-      let transactionIndex = 0;
-
-      const mockPool = {};
-      mockMssqlClient.getConnection.mockResolvedValue(mockPool);
-
-      const originalTransaction = sql.Transaction;
-      sql.Transaction = vi.fn(() => transactions[transactionIndex++]);
-
       const book = new Book({
         id: 1,
         title: "Test Book",
@@ -502,8 +417,7 @@ describe("Transaction Integration Tests", () => {
 
       // Second transaction conflicts (simulating concurrent modification)
       const conflictError = new Error("Resource locked by another transaction");
-      conflictError.code = "EREQUEST";
-      conflictError.number = 1222; // Lock timeout
+      conflictError.code = "55P03";
 
       mockReadingSessionRepository.create
         .mockResolvedValueOnce(mockSession1)
@@ -526,15 +440,10 @@ describe("Transaction Integration Tests", () => {
       expect(results[0].status).toBe("fulfilled");
       expect(results[1].status).toBe("rejected");
 
-      // First transaction commits
-      expect(mockTransaction1.commit).toHaveBeenCalled();
-      expect(mockTransaction1.rollback).not.toHaveBeenCalled();
-
-      // Second transaction rolls back
-      expect(mockTransaction2.rollback).toHaveBeenCalled();
-      expect(mockTransaction2.commit).not.toHaveBeenCalled();
-
-      sql.Transaction = originalTransaction;
+      // First transaction commits, second transaction rolls back
+      expect(databaseHarness.state.transactionCount).toBe(2);
+      expect(databaseHarness.state.commits).toBe(1);
+      expect(databaseHarness.state.rollbacks).toBe(1);
     });
   });
 });

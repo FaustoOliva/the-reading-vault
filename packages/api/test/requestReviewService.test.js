@@ -15,32 +15,28 @@ import { Book } from "../models/Book.js";
 import { BookStatus } from "@reading-vault/common";
 import { NotFoundError, InvalidStateTransitionError } from "../errors/index.js";
 
-// Mock transaction
+// Mock database client with transaction support
 const mockTransaction = {
-  begin: vi.fn().mockResolvedValue(undefined),
-  commit: vi.fn().mockResolvedValue(undefined),
-  rollback: vi.fn().mockResolvedValue(undefined),
+  query: vi.fn(),
 };
 
-// Mock SQL module
-vi.mock("mssql", () => ({
-  default: {
-    Transaction: vi.fn(() => mockTransaction),
-  },
-}));
+const mockDatabaseClient = {
+  query: vi.fn(),
+  withTransaction: vi.fn(async (callback) => callback(mockTransaction)),
+};
 
 describe("RequestReviewService", () => {
   let service;
-  let mockMssqlClient;
   let mockBookRepository;
   let mockBookStatusHistoryRepository;
 
   beforeEach(() => {
     vi.clearAllMocks();
-
-    mockMssqlClient = {
-      getConnection: vi.fn().mockResolvedValue({}),
-    };
+    mockTransaction.query.mockResolvedValue({ rows: [], rowCount: 0 });
+    mockDatabaseClient.query.mockResolvedValue({ rows: [], rowCount: 0 });
+    mockDatabaseClient.withTransaction.mockImplementation(async (callback) =>
+      callback(mockTransaction),
+    );
 
     mockBookRepository = {
       getById: vi.fn(),
@@ -52,7 +48,7 @@ describe("RequestReviewService", () => {
     };
 
     service = new RequestReviewService(
-      mockMssqlClient,
+      mockDatabaseClient,
       mockBookRepository,
       mockBookStatusHistoryRepository,
     );
@@ -105,8 +101,7 @@ describe("RequestReviewService", () => {
         },
         mockTransaction,
       );
-      expect(mockTransaction.begin).toHaveBeenCalledTimes(1);
-      expect(mockTransaction.commit).toHaveBeenCalledTimes(1);
+      expect(mockDatabaseClient.withTransaction).toHaveBeenCalledTimes(1);
     });
 
     it("should maintain the same cycle when requesting review", async () => {
@@ -156,7 +151,7 @@ describe("RequestReviewService", () => {
 
       // Act & Assert
       await expect(service.execute(999)).rejects.toThrow(NotFoundError);
-      expect(mockTransaction.begin).not.toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).not.toHaveBeenCalled();
     });
 
     it("should throw InvalidStateTransitionError if book is not READING", async () => {
@@ -177,7 +172,7 @@ describe("RequestReviewService", () => {
       await expect(service.execute(1)).rejects.toThrow(
         InvalidStateTransitionError,
       );
-      expect(mockTransaction.begin).not.toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).not.toHaveBeenCalled();
     });
 
     it("should throw InvalidStateTransitionError if book is WISH_LIST", async () => {
@@ -197,7 +192,7 @@ describe("RequestReviewService", () => {
       await expect(service.execute(1)).rejects.toThrow(
         InvalidStateTransitionError,
       );
-      expect(mockTransaction.begin).not.toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).not.toHaveBeenCalled();
     });
 
     it("should throw InvalidStateTransitionError if book is ABANDONED", async () => {
@@ -218,7 +213,7 @@ describe("RequestReviewService", () => {
       await expect(service.execute(1)).rejects.toThrow(
         InvalidStateTransitionError,
       );
-      expect(mockTransaction.begin).not.toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).not.toHaveBeenCalled();
     });
 
     it("should throw InvalidStateTransitionError if book is already PENDING_SCORE", async () => {
@@ -238,10 +233,10 @@ describe("RequestReviewService", () => {
       await expect(service.execute(1)).rejects.toThrow(
         InvalidStateTransitionError,
       );
-      expect(mockTransaction.begin).not.toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).not.toHaveBeenCalled();
     });
 
-    it("should rollback transaction on repository error", async () => {
+    it("should propagate repository error from transaction", async () => {
       // Arrange
       const readingBook = new Book({
         id: 1,
@@ -260,9 +255,7 @@ describe("RequestReviewService", () => {
 
       // Act & Assert
       await expect(service.execute(1)).rejects.toThrow(errorMessage);
-      expect(mockTransaction.begin).toHaveBeenCalledTimes(1);
-      expect(mockTransaction.rollback).toHaveBeenCalledTimes(1);
-      expect(mockTransaction.commit).not.toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).toHaveBeenCalledTimes(1);
     });
   });
 

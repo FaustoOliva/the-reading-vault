@@ -9,18 +9,36 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
-const API_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const API_ROOT = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../..",
+);
 
 const VOLATILE_KEYS = new Set(["generatedAt", "timestamp"]);
 
-export function normalize(value) {
+/*
+ * Fields derived from the current clock rather than from stored data.
+ * They differ on every run and carry no migration signal.
+ */
+const VOLATILE_PATHS = new Set([
+  "uptime",
+  "data.book.created_at",
+  "data.current_cycle_stats.estimated_completion",
+  "data.period.to",
+]);
+
+export function normalize(value, path = "") {
   if (Array.isArray(value)) {
-    return value.map(normalize);
+    return value.map((item, index) => normalize(item, `${path}[${index}]`));
   }
   if (value && typeof value === "object") {
     const out = {};
     for (const key of Object.keys(value).sort()) {
-      out[key] = VOLATILE_KEYS.has(key) ? "<volatile>" : normalize(value[key]);
+      const childPath = path ? `${path}.${key}` : key;
+      out[key] =
+        VOLATILE_KEYS.has(key) || VOLATILE_PATHS.has(childPath)
+          ? "<volatile>"
+          : normalize(value[key], childPath);
     }
     return out;
   }
@@ -97,17 +115,29 @@ export function diff(baseline, current, pathPrefix = "") {
 
   if (baseline === current) return differences;
 
-  const baseType = Array.isArray(baseline) ? "array" : baseline === null ? "null" : typeof baseline;
-  const currType = Array.isArray(current) ? "array" : current === null ? "null" : typeof current;
+  const baseType = Array.isArray(baseline)
+    ? "array"
+    : baseline === null
+      ? "null"
+      : typeof baseline;
+  const currType = Array.isArray(current)
+    ? "array"
+    : current === null
+      ? "null"
+      : typeof current;
 
   if (baseType !== currType) {
-    differences.push(`${pathPrefix || "/"}: type ${baseType} -> ${currType} (${JSON.stringify(baseline)} -> ${JSON.stringify(current)})`);
+    differences.push(
+      `${pathPrefix || "/"}: type ${baseType} -> ${currType} (${JSON.stringify(baseline)} -> ${JSON.stringify(current)})`,
+    );
     return differences;
   }
 
   if (baseType === "array") {
     if (baseline.length !== current.length) {
-      differences.push(`${pathPrefix}: length ${baseline.length} -> ${current.length}`);
+      differences.push(
+        `${pathPrefix}: length ${baseline.length} -> ${current.length}`,
+      );
     }
     const len = Math.max(baseline.length, current.length);
     for (let i = 0; i < len; i += 1) {
@@ -124,7 +154,9 @@ export function diff(baseline, current, pathPrefix = "") {
         differences.push(`${pathPrefix}.${key}: missing in current`);
         continue;
       }
-      differences.push(...diff(baseline[key], current[key], `${pathPrefix}.${key}`));
+      differences.push(
+        ...diff(baseline[key], current[key], `${pathPrefix}.${key}`),
+      );
     }
     for (const key of currKeys) {
       if (!(key in baseline)) {
@@ -134,6 +166,8 @@ export function diff(baseline, current, pathPrefix = "") {
     return differences;
   }
 
-  differences.push(`${pathPrefix || "/"}: ${JSON.stringify(baseline)} -> ${JSON.stringify(current)}`);
+  differences.push(
+    `${pathPrefix || "/"}: ${JSON.stringify(baseline)} -> ${JSON.stringify(current)}`,
+  );
   return differences;
 }

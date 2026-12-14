@@ -15,38 +15,34 @@ import { Book } from "../models/Book.js";
 import { BookStatus } from "@reading-vault/common";
 import { NotFoundError } from "../errors/index.js";
 
-// Mock transaction
+// Mock database client with transaction support
 const mockTransaction = {
-  begin: vi.fn().mockResolvedValue(undefined),
-  commit: vi.fn().mockResolvedValue(undefined),
-  rollback: vi.fn().mockResolvedValue(undefined),
+  query: vi.fn(),
 };
 
-// Mock SQL module
-vi.mock("mssql", () => ({
-  default: {
-    Transaction: vi.fn(() => mockTransaction),
-  },
-}));
+const mockDatabaseClient = {
+  query: vi.fn(),
+  withTransaction: vi.fn(async (callback) => callback(mockTransaction)),
+};
 
 describe("UpdateBookService", () => {
   let service;
-  let mockMssqlClient;
   let mockBookRepository;
 
   beforeEach(() => {
     vi.clearAllMocks();
-
-    mockMssqlClient = {
-      getConnection: vi.fn().mockResolvedValue({}),
-    };
+    mockTransaction.query.mockResolvedValue({ rows: [], rowCount: 0 });
+    mockDatabaseClient.query.mockResolvedValue({ rows: [], rowCount: 0 });
+    mockDatabaseClient.withTransaction.mockImplementation(async (callback) =>
+      callback(mockTransaction),
+    );
 
     mockBookRepository = {
       getById: vi.fn(),
       updateMetadata: vi.fn(),
     };
 
-    service = new UpdateBookService(mockMssqlClient, mockBookRepository);
+    service = new UpdateBookService(mockDatabaseClient, mockBookRepository);
   });
 
   describe("Successful Updates", () => {
@@ -79,7 +75,7 @@ describe("UpdateBookService", () => {
         { title: "New Title" },
         mockTransaction,
       );
-      expect(mockTransaction.commit).toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).toHaveBeenCalledTimes(1);
     });
 
     it("should update multiple fields at once", async () => {
@@ -136,7 +132,7 @@ describe("UpdateBookService", () => {
         },
         mockTransaction,
       );
-      expect(mockTransaction.commit).toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -149,10 +145,10 @@ describe("UpdateBookService", () => {
       await expect(
         service.execute(999, { title: "New Title" }),
       ).rejects.toThrow(NotFoundError);
-      expect(mockTransaction.begin).not.toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).not.toHaveBeenCalled();
     });
 
-    it("should rollback transaction on repository error", async () => {
+    it("should propagate repository error from transaction", async () => {
       // Arrange
       const existingBook = new Book({
         id: 1,
@@ -170,8 +166,7 @@ describe("UpdateBookService", () => {
       await expect(service.execute(1, { title: "New Title" })).rejects.toThrow(
         "Database error",
       );
-      expect(mockTransaction.rollback).toHaveBeenCalled();
-      expect(mockTransaction.commit).not.toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).toHaveBeenCalledTimes(1);
     });
   });
 });

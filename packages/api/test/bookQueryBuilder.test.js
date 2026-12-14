@@ -3,7 +3,7 @@
  * Tests SQL query construction for book filtering
  */
 
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach } from "vitest";
 import { BookQueryBuilder } from "../infraestructure/repositories/bookQueryBuilder.js";
 
 describe("BookQueryBuilder", () => {
@@ -104,12 +104,12 @@ describe("BookQueryBuilder", () => {
   });
 
   describe("withTitleSearch", () => {
-    it("should add title or author search filter with LIKE operator", () => {
+    it("should add title or author search filter with ILIKE operator", () => {
       builder.withTitleSearch("pragmatic");
       const query = builder.buildSelectQuery();
 
       expect(query).toContain(
-        "AND (b.title LIKE @titleSearch OR a.name LIKE @titleSearch)",
+        "AND (b.title ILIKE @titleSearch OR a.name ILIKE @titleSearch)",
       );
     });
 
@@ -294,12 +294,11 @@ describe("BookQueryBuilder", () => {
   });
 
   describe("paginate", () => {
-    it("should add OFFSET and FETCH clauses", () => {
+    it("should add LIMIT and OFFSET clauses", () => {
       builder.paginate(2, 10);
       const query = builder.buildSelectQuery();
 
-      expect(query).toContain("OFFSET @offset ROWS");
-      expect(query).toContain("FETCH NEXT @limit ROWS ONLY");
+      expect(query).toContain("LIMIT @limit OFFSET @offset");
     });
 
     it("should calculate correct offset for page 1", () => {
@@ -345,7 +344,7 @@ describe("BookQueryBuilder", () => {
       expect(query).toContain("AND bs.internal_code = @status");
       expect(query).toContain("AND b.author_id = @authorId");
       expect(query).toContain(
-        "AND (b.title LIKE @titleSearch OR a.name LIKE @titleSearch)",
+        "AND (b.title ILIKE @titleSearch OR a.name ILIKE @titleSearch)",
       );
     });
 
@@ -367,7 +366,7 @@ describe("BookQueryBuilder", () => {
       expect(query).toContain("b.author_id = @authorId");
       expect(query).toContain("c.id = @countryId");
       expect(query).toContain(
-        "(b.title LIKE @titleSearch OR a.name LIKE @titleSearch)",
+        "(b.title ILIKE @titleSearch OR a.name ILIKE @titleSearch)",
       );
       expect(query).toContain("b.score >= @minScore");
       expect(query).toContain("b.score <= @maxScore");
@@ -375,7 +374,7 @@ describe("BookQueryBuilder", () => {
       expect(query).toContain("b.total_pages <= @maxPages");
       expect(query).toContain("bsh.created_at >= @startDate");
       expect(query).toContain("bsh.created_at <= @endDate");
-      expect(query).toContain("OFFSET @offset ROWS");
+      expect(query).toContain("LIMIT @limit OFFSET @offset");
     });
 
     it("should store all parameters when using multiple filters", () => {
@@ -447,37 +446,19 @@ describe("BookQueryBuilder", () => {
     });
   });
 
-  describe("applyParameters", () => {
-    it("should apply all stored parameters to request", () => {
+  describe("getParams", () => {
+    it("should return all stored parameters as a plain object", () => {
       builder.withStatus("READING").withAuthorId(5).paginate(1, 10);
       builder.buildSelectQuery();
 
-      const mockRequest = {
-        input: vi.fn().mockReturnThis(),
-      };
+      const params = builder.getParams();
 
-      builder.applyParameters(mockRequest);
-
-      expect(mockRequest.input).toHaveBeenCalledWith(
-        "status",
-        expect.anything(),
-        "READING",
-      );
-      expect(mockRequest.input).toHaveBeenCalledWith(
-        "authorId",
-        expect.anything(),
-        5,
-      );
-      expect(mockRequest.input).toHaveBeenCalledWith(
-        "offset",
-        expect.anything(),
-        0,
-      );
-      expect(mockRequest.input).toHaveBeenCalledWith(
-        "limit",
-        expect.anything(),
-        10,
-      );
+      expect(params).toEqual({
+        status: "READING",
+        authorId: 5,
+        offset: 0,
+        limit: 10,
+      });
     });
   });
 

@@ -23,7 +23,7 @@
       },
       "status": "ok",
       "timestamp": "<volatile>",
-      "uptime": 3.7090839
+      "uptime": "<volatile>"
     }
   },
   "/api/books": {
@@ -200,9 +200,7 @@
           "bookType": "Novela",
           "comment": "Me gustó. Estuvo muy entrenido, como lo va llevando la trama y la personalidad del protagonista es atrapante. Fácil de leer que siempre se agradece.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Policial"
-          ],
+          "genres": ["Policial"],
           "id": 80,
           "isbn": null,
           "publicationYear": 1942,
@@ -416,9 +414,7 @@
           "bookType": "Novela",
           "comment": "Me gustó. Estuvo muy entrenido, como lo va llevando la trama y la personalidad del protagonista es atrapante. Fácil de leer que siempre se agradece.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Policial"
-          ],
+          "genres": ["Policial"],
           "id": 80,
           "isbn": null,
           "publicationYear": 1942,
@@ -532,9 +528,7 @@
           "bookType": "Novela",
           "comment": "Me gustó. Estuvo muy entrenido, como lo va llevando la trama y la personalidad del protagonista es atrapante. Fácil de leer que siempre se agradece.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Policial"
-          ],
+          "genres": ["Policial"],
           "id": 80,
           "isbn": null,
           "publicationYear": 1942,
@@ -612,10 +606,7 @@
           "bookType": "Novela",
           "comment": "Me encantó la trama, los personajes de la novela. Realmente fue muy entrenido y gratificante de leer, fue fácil que lo valoro mucho. Fue una construcción a lo largo de la misma que fue buena.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Novela negra",
-            "Policial"
-          ],
+          "genres": ["Novela negra", "Policial"],
           "id": 73,
           "isbn": "789500410731",
           "publicationYear": 1940,
@@ -635,11 +626,7 @@
           "bookType": "Novela",
           "comment": "Se me hizo largo y tedioso. Es un lindo libro que está bien escrito, pero como abordó los temas me aburrió. Quería leer un policial, y es una novela muy dedicada a los travestis y a su mundo, que es interesante, pero no era lo que buscaba leer.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Novela negra",
-            "Policial",
-            "Literatura latinoamericana"
-          ],
+          "genres": ["Novela negra", "Policial", "Literatura latinoamericana"],
           "id": 66,
           "isbn": "789876700856",
           "publicationYear": 1997,
@@ -683,10 +670,7 @@
           "bookType": "Colección de cuentos",
           "comment": "No fue lo que esperaba, un poco decepcionado.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Policial",
-            "Literatura clásica"
-          ],
+          "genres": ["Policial", "Literatura clásica"],
           "id": 64,
           "isbn": "789505340156",
           "publicationYear": 1893,
@@ -706,10 +690,7 @@
           "bookType": "Novela",
           "comment": "No lo termine porque la ultima parte tenian las paginas rotas. Me pareció repetitivo y medio aburridos los cuentos, prefiero las novelas de Bukowski",
           "currentReadingCycle": 1,
-          "genres": [
-            "Existencialismo",
-            "Realismo sucio"
-          ],
+          "genres": ["Existencialismo", "Realismo sucio"],
           "id": 63,
           "isbn": "788433920225",
           "publicationYear": 1979,
@@ -729,10 +710,7 @@
           "bookType": "Novela",
           "comment": "Bukowski no defrauda con sus novelas, muy buena. Facil de leer y entretenida. Te mantenes atento a lo que puede succeder",
           "currentReadingCycle": 1,
-          "genres": [
-            "Realismo",
-            "Realismo sucio"
-          ],
+          "genres": ["Realismo", "Realismo sucio"],
           "id": 62,
           "isbn": "788433820058",
           "publicationYear": 1975,
@@ -994,9 +972,7 @@
           "bookType": "Novela",
           "comment": "Me gustó. Estuvo muy entrenido, como lo va llevando la trama y la personalidad del protagonista es atrapante. Fácil de leer que siempre se agradece.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Policial"
-          ],
+          "genres": ["Policial"],
           "id": 80,
           "isbn": null,
           "publicationYear": 1942,
@@ -1060,10 +1036,7 @@
           "bookType": "Novela",
           "comment": "GENIAL LIBRO. Una novela re contra atrapante, sabes lo que va a pasar pero no podes esperar para seguir leyendo. La trama, los personajes todo está espectacular. Te hace que te involucres en la novela y los problemas de los personajes. Tuvo un buen final que me puso la piel de gallina.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Drama psicológico",
-            "Suspenso"
-          ],
+          "genres": ["Drama psicológico", "Suspenso"],
           "id": 75,
           "isbn": "788478883134",
           "publicationYear": 1991,
@@ -1083,10 +1056,7 @@
           "bookType": "Novela",
           "comment": "Me encantó la trama, los personajes de la novela. Realmente fue muy entrenido y gratificante de leer, fue fácil que lo valoro mucho. Fue una construcción a lo largo de la misma que fue buena.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Novela negra",
-            "Policial"
-          ],
+          "genres": ["Novela negra", "Policial"],
           "id": 73,
           "isbn": "789500410731",
           "publicationYear": 1940,
@@ -1168,10 +1138,7 @@
           "bookType": "Novela",
           "comment": "No lo termine porque la ultima parte tenian las paginas rotas. Me pareció repetitivo y medio aburridos los cuentos, prefiero las novelas de Bukowski",
           "currentReadingCycle": 1,
-          "genres": [
-            "Existencialismo",
-            "Realismo sucio"
-          ],
+          "genres": ["Existencialismo", "Realismo sucio"],
           "id": 63,
           "isbn": "788433920225",
           "publicationYear": 1979,
@@ -1191,10 +1158,7 @@
           "bookType": "Novela",
           "comment": "No lo termine, lento y dificil",
           "currentReadingCycle": 1,
-          "genres": [
-            "Literatura contemporánea",
-            "Existencialismo"
-          ],
+          "genres": ["Literatura contemporánea", "Existencialismo"],
           "id": 54,
           "isbn": null,
           "publicationYear": 2002,
@@ -1352,9 +1316,7 @@
           "bookType": "Novela",
           "comment": "Me gustó. Estuvo muy entrenido, como lo va llevando la trama y la personalidad del protagonista es atrapante. Fácil de leer que siempre se agradece.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Policial"
-          ],
+          "genres": ["Policial"],
           "id": 80,
           "isbn": null,
           "publicationYear": 1942,
@@ -1418,10 +1380,7 @@
           "bookType": "Novela",
           "comment": "GENIAL LIBRO. Una novela re contra atrapante, sabes lo que va a pasar pero no podes esperar para seguir leyendo. La trama, los personajes todo está espectacular. Te hace que te involucres en la novela y los problemas de los personajes. Tuvo un buen final que me puso la piel de gallina.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Drama psicológico",
-            "Suspenso"
-          ],
+          "genres": ["Drama psicológico", "Suspenso"],
           "id": 75,
           "isbn": "788478883134",
           "publicationYear": 1991,
@@ -1639,9 +1598,7 @@
           "bookType": "Novela",
           "comment": "Me gustó. Estuvo muy entrenido, como lo va llevando la trama y la personalidad del protagonista es atrapante. Fácil de leer que siempre se agradece.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Policial"
-          ],
+          "genres": ["Policial"],
           "id": 80,
           "isbn": null,
           "publicationYear": 1942,
@@ -1715,11 +1672,7 @@
           "bookType": "Novela",
           "comment": "Me gustó",
           "currentReadingCycle": 1,
-          "genres": [
-            "Literatura clásica",
-            "Existencialismo",
-            "Guerra"
-          ],
+          "genres": ["Literatura clásica", "Existencialismo", "Guerra"],
           "id": 10,
           "isbn": null,
           "publicationYear": 1961,
@@ -1739,10 +1692,7 @@
           "bookType": "Novela",
           "comment": "Muy bueno, me gustó mucho",
           "currentReadingCycle": 1,
-          "genres": [
-            "Literatura contemporánea",
-            "Existencialismo"
-          ],
+          "genres": ["Literatura contemporánea", "Existencialismo"],
           "id": 9,
           "isbn": null,
           "publicationYear": 1981,
@@ -1800,10 +1750,7 @@
           "bookType": "Colección de cuentos",
           "comment": "Excelentes cuentos",
           "currentReadingCycle": 1,
-          "genres": [
-            "Realismo sucio",
-            "Suspenso"
-          ],
+          "genres": ["Realismo sucio", "Suspenso"],
           "id": 26,
           "isbn": null,
           "publicationYear": 1985,
@@ -1823,11 +1770,7 @@
           "bookType": "Novela",
           "comment": "Me gustó",
           "currentReadingCycle": 1,
-          "genres": [
-            "Novela negra",
-            "Drama psicológico",
-            "Suspenso"
-          ],
+          "genres": ["Novela negra", "Drama psicológico", "Suspenso"],
           "id": 18,
           "isbn": null,
           "publicationYear": 1999,
@@ -1847,11 +1790,7 @@
           "bookType": "Novela",
           "comment": "Me gusta mucho esta autora, recomiendo sus cuentos",
           "currentReadingCycle": 1,
-          "genres": [
-            "Novela negra",
-            "Policial",
-            "Suspenso"
-          ],
+          "genres": ["Novela negra", "Policial", "Suspenso"],
           "id": 2,
           "isbn": null,
           "publicationYear": 1981,
@@ -1998,10 +1937,7 @@
           "bookType": "Novela",
           "comment": "GENIAL LIBRO. Una novela re contra atrapante, sabes lo que va a pasar pero no podes esperar para seguir leyendo. La trama, los personajes todo está espectacular. Te hace que te involucres en la novela y los problemas de los personajes. Tuvo un buen final que me puso la piel de gallina.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Drama psicológico",
-            "Suspenso"
-          ],
+          "genres": ["Drama psicológico", "Suspenso"],
           "id": 75,
           "isbn": "788478883134",
           "publicationYear": 1991,
@@ -2069,10 +2005,7 @@
           "bookType": "Memorias",
           "comment": "Me encantó. Lo recomiendo",
           "currentReadingCycle": 1,
-          "genres": [
-            "Literatura contemporánea",
-            "Drama psicológico"
-          ],
+          "genres": ["Literatura contemporánea", "Drama psicológico"],
           "id": 55,
           "isbn": null,
           "publicationYear": 2011,
@@ -2092,11 +2025,7 @@
           "bookType": "Novela",
           "comment": "Excelente, me encató",
           "currentReadingCycle": 1,
-          "genres": [
-            "Literatura contemporánea",
-            "Drama psicológico",
-            "Guerra"
-          ],
+          "genres": ["Literatura contemporánea", "Drama psicológico", "Guerra"],
           "id": 52,
           "isbn": null,
           "publicationYear": 1992,
@@ -2130,10 +2059,7 @@
           "bookType": "Cuento",
           "comment": "Correcto, sin destacarse",
           "currentReadingCycle": 1,
-          "genres": [
-            "Literatura clásica",
-            "Drama psicológico"
-          ],
+          "genres": ["Literatura clásica", "Drama psicológico"],
           "id": 51,
           "isbn": null,
           "publicationYear": 1927,
@@ -2227,9 +2153,7 @@
           "bookType": "Novela",
           "comment": "Me gustó. Estuvo muy entrenido, como lo va llevando la trama y la personalidad del protagonista es atrapante. Fácil de leer que siempre se agradece.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Policial"
-          ],
+          "genres": ["Policial"],
           "id": 80,
           "isbn": null,
           "publicationYear": 1942,
@@ -2293,10 +2217,7 @@
           "bookType": "Novela",
           "comment": "GENIAL LIBRO. Una novela re contra atrapante, sabes lo que va a pasar pero no podes esperar para seguir leyendo. La trama, los personajes todo está espectacular. Te hace que te involucres en la novela y los problemas de los personajes. Tuvo un buen final que me puso la piel de gallina.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Drama psicológico",
-            "Suspenso"
-          ],
+          "genres": ["Drama psicológico", "Suspenso"],
           "id": 75,
           "isbn": "788478883134",
           "publicationYear": 1991,
@@ -2316,10 +2237,7 @@
           "bookType": "Novela",
           "comment": "Me encantó la trama, los personajes de la novela. Realmente fue muy entrenido y gratificante de leer, fue fácil que lo valoro mucho. Fue una construcción a lo largo de la misma que fue buena.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Novela negra",
-            "Policial"
-          ],
+          "genres": ["Novela negra", "Policial"],
           "id": 73,
           "isbn": "789500410731",
           "publicationYear": 1940,
@@ -2339,10 +2257,7 @@
           "bookType": "Novela",
           "comment": "Bukowski no defrauda con sus novelas, muy buena. Facil de leer y entretenida. Te mantenes atento a lo que puede succeder",
           "currentReadingCycle": 1,
-          "genres": [
-            "Realismo",
-            "Realismo sucio"
-          ],
+          "genres": ["Realismo", "Realismo sucio"],
           "id": 62,
           "isbn": "788433820058",
           "publicationYear": 1975,
@@ -2362,11 +2277,7 @@
           "bookType": "Novela",
           "comment": "Como me gusta como se va construyendo el caso poco a poco, el suspenso contruido y la inteligencia de Holmes",
           "currentReadingCycle": 1,
-          "genres": [
-            "Policial",
-            "Literatura clásica",
-            "Suspenso"
-          ],
+          "genres": ["Policial", "Literatura clásica", "Suspenso"],
           "id": 61,
           "isbn": "788415171416",
           "publicationYear": 1902,
@@ -2468,10 +2379,7 @@
           "bookType": "Novela",
           "comment": "No lo termine porque la ultima parte tenian las paginas rotas. Me pareció repetitivo y medio aburridos los cuentos, prefiero las novelas de Bukowski",
           "currentReadingCycle": 1,
-          "genres": [
-            "Existencialismo",
-            "Realismo sucio"
-          ],
+          "genres": ["Existencialismo", "Realismo sucio"],
           "id": 63,
           "isbn": "788433920225",
           "publicationYear": 1979,
@@ -2491,10 +2399,7 @@
           "bookType": "Novela",
           "comment": "No lo termine, lento y dificil",
           "currentReadingCycle": 1,
-          "genres": [
-            "Literatura contemporánea",
-            "Existencialismo"
-          ],
+          "genres": ["Literatura contemporánea", "Existencialismo"],
           "id": 54,
           "isbn": null,
           "publicationYear": 2002,
@@ -2538,10 +2443,7 @@
           "bookType": "Novela",
           "comment": "No me gustó mucho",
           "currentReadingCycle": 1,
-          "genres": [
-            "Novela negra",
-            "Policial"
-          ],
+          "genres": ["Novela negra", "Policial"],
           "id": 7,
           "isbn": null,
           "publicationYear": 1932,
@@ -2561,10 +2463,7 @@
           "bookType": "Novela",
           "comment": "No me gustó, me pareció muy infantil",
           "currentReadingCycle": 1,
-          "genres": [
-            "Policial",
-            "Suspenso"
-          ],
+          "genres": ["Policial", "Suspenso"],
           "id": 4,
           "isbn": null,
           "publicationYear": 1998,
@@ -2678,9 +2577,7 @@
           "bookType": "Novela",
           "comment": "Me gustó. Estuvo muy entrenido, como lo va llevando la trama y la personalidad del protagonista es atrapante. Fácil de leer que siempre se agradece.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Policial"
-          ],
+          "genres": ["Policial"],
           "id": 80,
           "isbn": null,
           "publicationYear": 1942,
@@ -2744,10 +2641,7 @@
           "bookType": "Novela",
           "comment": "Me encantó la trama, los personajes de la novela. Realmente fue muy entrenido y gratificante de leer, fue fácil que lo valoro mucho. Fue una construcción a lo largo de la misma que fue buena.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Novela negra",
-            "Policial"
-          ],
+          "genres": ["Novela negra", "Policial"],
           "id": 73,
           "isbn": "789500410731",
           "publicationYear": 1940,
@@ -2767,10 +2661,7 @@
           "bookType": "Colección de cuentos",
           "comment": "No fue lo que esperaba, un poco decepcionado.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Policial",
-            "Literatura clásica"
-          ],
+          "genres": ["Policial", "Literatura clásica"],
           "id": 64,
           "isbn": "789505340156",
           "publicationYear": 1893,
@@ -2790,10 +2681,7 @@
           "bookType": "Novela",
           "comment": "Bukowski no defrauda con sus novelas, muy buena. Facil de leer y entretenida. Te mantenes atento a lo que puede succeder",
           "currentReadingCycle": 1,
-          "genres": [
-            "Realismo",
-            "Realismo sucio"
-          ],
+          "genres": ["Realismo", "Realismo sucio"],
           "id": 62,
           "isbn": "788433820058",
           "publicationYear": 1975,
@@ -2927,10 +2815,7 @@
           "bookType": "Novela",
           "comment": "GENIAL LIBRO. Una novela re contra atrapante, sabes lo que va a pasar pero no podes esperar para seguir leyendo. La trama, los personajes todo está espectacular. Te hace que te involucres en la novela y los problemas de los personajes. Tuvo un buen final que me puso la piel de gallina.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Drama psicológico",
-            "Suspenso"
-          ],
+          "genres": ["Drama psicológico", "Suspenso"],
           "id": 75,
           "isbn": "788478883134",
           "publicationYear": 1991,
@@ -2974,11 +2859,7 @@
           "bookType": "Novela",
           "comment": "Se me hizo largo y tedioso. Es un lindo libro que está bien escrito, pero como abordó los temas me aburrió. Quería leer un policial, y es una novela muy dedicada a los travestis y a su mundo, que es interesante, pero no era lo que buscaba leer.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Novela negra",
-            "Policial",
-            "Literatura latinoamericana"
-          ],
+          "genres": ["Novela negra", "Policial", "Literatura latinoamericana"],
           "id": 66,
           "isbn": "789876700856",
           "publicationYear": 1997,
@@ -3022,10 +2903,7 @@
           "bookType": "Novela",
           "comment": "No lo termine porque la ultima parte tenian las paginas rotas. Me pareció repetitivo y medio aburridos los cuentos, prefiero las novelas de Bukowski",
           "currentReadingCycle": 1,
-          "genres": [
-            "Existencialismo",
-            "Realismo sucio"
-          ],
+          "genres": ["Existencialismo", "Realismo sucio"],
           "id": 63,
           "isbn": "788433920225",
           "publicationYear": 1979,
@@ -3079,9 +2957,7 @@
           "bookType": "Novela",
           "comment": "Me gustó. Estuvo muy entrenido, como lo va llevando la trama y la personalidad del protagonista es atrapante. Fácil de leer que siempre se agradece.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Policial"
-          ],
+          "genres": ["Policial"],
           "id": 80,
           "isbn": null,
           "publicationYear": 1942,
@@ -3101,10 +2977,7 @@
           "bookType": "Colección de cuentos",
           "comment": "No fue lo que esperaba, un poco decepcionado.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Policial",
-            "Literatura clásica"
-          ],
+          "genres": ["Policial", "Literatura clásica"],
           "id": 64,
           "isbn": "789505340156",
           "publicationYear": 1893,
@@ -3124,10 +2997,7 @@
           "bookType": "Cuento",
           "comment": "Correcto, sin destacarse",
           "currentReadingCycle": 1,
-          "genres": [
-            "Literatura clásica",
-            "Drama psicológico"
-          ],
+          "genres": ["Literatura clásica", "Drama psicológico"],
           "id": 51,
           "isbn": null,
           "publicationYear": 1927,
@@ -3147,11 +3017,7 @@
           "bookType": "Cuento",
           "comment": "Correcto, sin destacarse",
           "currentReadingCycle": 1,
-          "genres": [
-            "Literatura clásica",
-            "Existencialismo",
-            "Realismo"
-          ],
+          "genres": ["Literatura clásica", "Existencialismo", "Realismo"],
           "id": 45,
           "isbn": null,
           "publicationYear": 1899,
@@ -3171,10 +3037,7 @@
           "bookType": "Colección de cuentos",
           "comment": "Buenos cuentos",
           "currentReadingCycle": 1,
-          "genres": [
-            "Literatura clásica",
-            "Realismo"
-          ],
+          "genres": ["Literatura clásica", "Realismo"],
           "id": 40,
           "isbn": null,
           "publicationYear": 1899,
@@ -3194,10 +3057,7 @@
           "bookType": "Dramaturgia",
           "comment": "Interesante",
           "currentReadingCycle": 1,
-          "genres": [
-            "Literatura clásica",
-            "Drama psicológico"
-          ],
+          "genres": ["Literatura clásica", "Drama psicológico"],
           "id": 27,
           "isbn": null,
           "publicationYear": 1901,
@@ -3217,9 +3077,7 @@
           "bookType": "Colección de cuentos",
           "comment": "Me gustó",
           "currentReadingCycle": 1,
-          "genres": [
-            "Literatura clásica"
-          ],
+          "genres": ["Literatura clásica"],
           "id": 25,
           "isbn": null,
           "publicationYear": 1919,
@@ -3239,10 +3097,7 @@
           "bookType": "Colección de cuentos",
           "comment": "Lo leí hace mucho y me gustó. Allan poe maneja muy bien el terror en sus cuentos",
           "currentReadingCycle": 1,
-          "genres": [
-            "Literatura clásica",
-            "Terror"
-          ],
+          "genres": ["Literatura clásica", "Terror"],
           "id": 14,
           "isbn": null,
           "publicationYear": 1843,
@@ -3262,10 +3117,7 @@
           "bookType": "Novela",
           "comment": "Lo leí hace mucho, pero me gustó",
           "currentReadingCycle": 1,
-          "genres": [
-            "Ciencia ficción",
-            "Literatura clásica"
-          ],
+          "genres": ["Ciencia ficción", "Literatura clásica"],
           "id": 8,
           "isbn": null,
           "publicationYear": 1895,
@@ -3443,10 +3295,7 @@
           "bookType": "Novela",
           "comment": "GENIAL LIBRO. Una novela re contra atrapante, sabes lo que va a pasar pero no podes esperar para seguir leyendo. La trama, los personajes todo está espectacular. Te hace que te involucres en la novela y los problemas de los personajes. Tuvo un buen final que me puso la piel de gallina.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Drama psicológico",
-            "Suspenso"
-          ],
+          "genres": ["Drama psicológico", "Suspenso"],
           "id": 75,
           "isbn": "788478883134",
           "publicationYear": 1991,
@@ -3490,10 +3339,7 @@
           "bookType": "Novela",
           "comment": "Me encantó la trama, los personajes de la novela. Realmente fue muy entrenido y gratificante de leer, fue fácil que lo valoro mucho. Fue una construcción a lo largo de la misma que fue buena.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Novela negra",
-            "Policial"
-          ],
+          "genres": ["Novela negra", "Policial"],
           "id": 73,
           "isbn": "789500410731",
           "publicationYear": 1940,
@@ -3567,10 +3413,7 @@
           "bookType": "Novela",
           "comment": "GENIAL LIBRO. Una novela re contra atrapante, sabes lo que va a pasar pero no podes esperar para seguir leyendo. La trama, los personajes todo está espectacular. Te hace que te involucres en la novela y los problemas de los personajes. Tuvo un buen final que me puso la piel de gallina.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Drama psicológico",
-            "Suspenso"
-          ],
+          "genres": ["Drama psicológico", "Suspenso"],
           "id": 75,
           "isbn": "788478883134",
           "publicationYear": 1991,
@@ -3590,11 +3433,7 @@
           "bookType": "Novela",
           "comment": "Se me hizo largo y tedioso. Es un lindo libro que está bien escrito, pero como abordó los temas me aburrió. Quería leer un policial, y es una novela muy dedicada a los travestis y a su mundo, que es interesante, pero no era lo que buscaba leer.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Novela negra",
-            "Policial",
-            "Literatura latinoamericana"
-          ],
+          "genres": ["Novela negra", "Policial", "Literatura latinoamericana"],
           "id": 66,
           "isbn": "789876700856",
           "publicationYear": 1997,
@@ -3614,11 +3453,7 @@
           "bookType": "Novela",
           "comment": "Excelente, me encató",
           "currentReadingCycle": 1,
-          "genres": [
-            "Literatura contemporánea",
-            "Drama psicológico",
-            "Guerra"
-          ],
+          "genres": ["Literatura contemporánea", "Drama psicológico", "Guerra"],
           "id": 52,
           "isbn": null,
           "publicationYear": 1992,
@@ -3638,11 +3473,7 @@
           "bookType": "Novela",
           "comment": "Me encanta este subgenero",
           "currentReadingCycle": 1,
-          "genres": [
-            "Novela negra",
-            "Policial",
-            "Realismo sucio"
-          ],
+          "genres": ["Novela negra", "Policial", "Realismo sucio"],
           "id": 46,
           "isbn": null,
           "publicationYear": 1990,
@@ -3662,11 +3493,7 @@
           "bookType": "Novela",
           "comment": "Me gustó mucho, historia atrapante",
           "currentReadingCycle": 1,
-          "genres": [
-            "Novela negra",
-            "Policial",
-            "Literatura latinoamericana"
-          ],
+          "genres": ["Novela negra", "Policial", "Literatura latinoamericana"],
           "id": 35,
           "isbn": null,
           "publicationYear": 1997,
@@ -3686,10 +3513,7 @@
           "bookType": "Novela",
           "comment": "Leído",
           "currentReadingCycle": 1,
-          "genres": [
-            "Literatura contemporánea",
-            "Drama psicológico"
-          ],
+          "genres": ["Literatura contemporánea", "Drama psicológico"],
           "id": 24,
           "isbn": null,
           "publicationYear": 1994,
@@ -3709,10 +3533,7 @@
           "bookType": "Novela",
           "comment": "Me gustó",
           "currentReadingCycle": 1,
-          "genres": [
-            "Novela negra",
-            "Realismo sucio"
-          ],
+          "genres": ["Novela negra", "Realismo sucio"],
           "id": 19,
           "isbn": null,
           "publicationYear": 1994,
@@ -3732,11 +3553,7 @@
           "bookType": "Novela",
           "comment": "Me gustó",
           "currentReadingCycle": 1,
-          "genres": [
-            "Novela negra",
-            "Drama psicológico",
-            "Suspenso"
-          ],
+          "genres": ["Novela negra", "Drama psicológico", "Suspenso"],
           "id": 18,
           "isbn": null,
           "publicationYear": 1999,
@@ -3810,10 +3627,7 @@
           "bookType": "Novela",
           "comment": "GENIAL LIBRO. Una novela re contra atrapante, sabes lo que va a pasar pero no podes esperar para seguir leyendo. La trama, los personajes todo está espectacular. Te hace que te involucres en la novela y los problemas de los personajes. Tuvo un buen final que me puso la piel de gallina.",
           "currentReadingCycle": 1,
-          "genres": [
-            "Drama psicológico",
-            "Suspenso"
-          ],
+          "genres": ["Drama psicológico", "Suspenso"],
           "id": 75,
           "isbn": "788478883134",
           "publicationYear": 1991,
@@ -3833,10 +3647,7 @@
           "bookType": "Colección de cuentos",
           "comment": "Me encantó. Me gustan los detectives y Sherlock es el mejor",
           "currentReadingCycle": 1,
-          "genres": [
-            "Policial",
-            "Literatura clásica"
-          ],
+          "genres": ["Policial", "Literatura clásica"],
           "id": 56,
           "isbn": null,
           "publicationYear": 1894,
@@ -3856,10 +3667,7 @@
           "bookType": "Memorias",
           "comment": "Me encantó. Lo recomiendo",
           "currentReadingCycle": 1,
-          "genres": [
-            "Literatura contemporánea",
-            "Drama psicológico"
-          ],
+          "genres": ["Literatura contemporánea", "Drama psicológico"],
           "id": 55,
           "isbn": null,
           "publicationYear": 2011,
@@ -3903,11 +3711,7 @@
           "bookType": "Novela",
           "comment": "Me encanta este subgenero",
           "currentReadingCycle": 1,
-          "genres": [
-            "Novela negra",
-            "Policial",
-            "Realismo sucio"
-          ],
+          "genres": ["Novela negra", "Policial", "Realismo sucio"],
           "id": 41,
           "isbn": null,
           "publicationYear": 1929,
@@ -3927,10 +3731,7 @@
           "bookType": "Novela",
           "comment": "Me gustó",
           "currentReadingCycle": 1,
-          "genres": [
-            "Policial",
-            "Drama psicológico"
-          ],
+          "genres": ["Policial", "Drama psicológico"],
           "id": 38,
           "isbn": null,
           "publicationYear": 1955,
@@ -3950,11 +3751,7 @@
           "bookType": "Novela",
           "comment": "Me gustó mucho, historia atrapante",
           "currentReadingCycle": 1,
-          "genres": [
-            "Novela negra",
-            "Policial",
-            "Literatura latinoamericana"
-          ],
+          "genres": ["Novela negra", "Policial", "Literatura latinoamericana"],
           "id": 35,
           "isbn": null,
           "publicationYear": 1997,
@@ -3974,10 +3771,7 @@
           "bookType": "Novela",
           "comment": "Muy bueno, me gustó",
           "currentReadingCycle": 1,
-          "genres": [
-            "Drama psicológico",
-            "Suspenso"
-          ],
+          "genres": ["Drama psicológico", "Suspenso"],
           "id": 32,
           "isbn": null,
           "publicationYear": 1979,
@@ -4011,11 +3805,7 @@
           "bookType": "Novela",
           "comment": "Me gustó",
           "currentReadingCycle": 1,
-          "genres": [
-            "Literatura clásica",
-            "Existencialismo",
-            "Guerra"
-          ],
+          "genres": ["Literatura clásica", "Existencialismo", "Guerra"],
           "id": 10,
           "isbn": null,
           "publicationYear": 1961,
@@ -4035,10 +3825,7 @@
           "bookType": "Novela",
           "comment": "Muy bueno, me gustó mucho",
           "currentReadingCycle": 1,
-          "genres": [
-            "Literatura contemporánea",
-            "Existencialismo"
-          ],
+          "genres": ["Literatura contemporánea", "Existencialismo"],
           "id": 9,
           "isbn": null,
           "publicationYear": 1981,
@@ -4095,7 +3882,7 @@
           },
           "bookType": "Novela",
           "comment": "Me gustó mucho",
-          "created_at": "2026-12-14T18:05:52.988Z",
+          "created_at": "<volatile>",
           "current_reading_cycle": 1,
           "genres": [
             "Ciencia ficción",
@@ -4115,7 +3902,7 @@
         },
         "current_cycle_stats": {
           "days_elapsed": 0,
-          "estimated_completion": null,
+          "estimated_completion": "<volatile>",
           "first_session_date": null,
           "last_session_date": null,
           "sessions_count": 0,
@@ -4139,13 +3926,9 @@
           },
           "bookType": "Novela",
           "comment": "Me gusta mucho esta autora, recomiendo sus cuentos",
-          "created_at": "2026-12-14T18:05:53.008Z",
+          "created_at": "<volatile>",
           "current_reading_cycle": 1,
-          "genres": [
-            "Novela negra",
-            "Policial",
-            "Suspenso"
-          ],
+          "genres": ["Novela negra", "Policial", "Suspenso"],
           "id": 2,
           "isbn": null,
           "pages_read_in_current_cycle": 0,
@@ -4159,7 +3942,7 @@
         },
         "current_cycle_stats": {
           "days_elapsed": 0,
-          "estimated_completion": null,
+          "estimated_completion": "<volatile>",
           "first_session_date": null,
           "last_session_date": null,
           "sessions_count": 0,
@@ -4183,7 +3966,7 @@
           },
           "bookType": "Novela",
           "comment": "Me interesaba pero muy dificil de leer, no lo termine",
-          "created_at": "2026-12-14T18:05:53.017Z",
+          "created_at": "<volatile>",
           "current_reading_cycle": 1,
           "genres": [
             "Literatura clásica",
@@ -4203,7 +3986,7 @@
         },
         "current_cycle_stats": {
           "days_elapsed": 0,
-          "estimated_completion": null,
+          "estimated_completion": "<volatile>",
           "first_session_date": null,
           "last_session_date": null,
           "sessions_count": 0,
@@ -4227,7 +4010,7 @@
           },
           "bookType": "Novela",
           "comment": null,
-          "created_at": "2026-12-14T18:05:53.035Z",
+          "created_at": "<volatile>",
           "current_reading_cycle": 1,
           "genres": null,
           "id": 1079,
@@ -4243,7 +4026,7 @@
         },
         "current_cycle_stats": {
           "days_elapsed": 89,
-          "estimated_completion": null,
+          "estimated_completion": "<volatile>",
           "first_session_date": "2026-05-27T03:00:00.000Z",
           "last_session_date": "2026-08-23T03:00:00.000Z",
           "sessions_count": 22,
@@ -4277,7 +4060,7 @@
           },
           "bookType": "Novela",
           "comment": null,
-          "created_at": "2026-12-14T18:05:53.049Z",
+          "created_at": "<volatile>",
           "current_reading_cycle": 1,
           "genres": null,
           "id": 1084,
@@ -4293,7 +4076,7 @@
         },
         "current_cycle_stats": {
           "days_elapsed": 2,
-          "estimated_completion": "2027-01-03T18:05:53.049Z",
+          "estimated_completion": "<volatile>",
           "first_session_date": "2026-12-06T03:00:00.000Z",
           "last_session_date": "2026-12-07T03:00:00.000Z",
           "sessions_count": 2,
@@ -4327,7 +4110,7 @@
         "current_cycle_stats": {
           "cycle_number": 1,
           "days_elapsed": 89,
-          "estimated_completion": null,
+          "estimated_completion": "<volatile>",
           "first_session": "2026-05-27T03:00:00.000Z",
           "last_session": "2026-08-23T03:00:00.000Z",
           "pages_read": 498,
@@ -4363,7 +4146,7 @@
         "current_cycle_stats": {
           "cycle_number": 1,
           "days_elapsed": 39,
-          "estimated_completion": null,
+          "estimated_completion": "<volatile>",
           "first_session": "2026-10-12T03:00:00.000Z",
           "last_session": "2026-11-19T03:00:00.000Z",
           "pages_read": 245,
@@ -4399,7 +4182,7 @@
         "current_cycle_stats": {
           "cycle_number": 1,
           "days_elapsed": 31,
-          "estimated_completion": null,
+          "estimated_completion": "<volatile>",
           "first_session": "2026-08-24T03:00:00.000Z",
           "last_session": "2026-09-23T03:00:00.000Z",
           "pages_read": 430,
@@ -4435,7 +4218,7 @@
         "current_cycle_stats": {
           "cycle_number": 1,
           "days_elapsed": 0,
-          "estimated_completion": null,
+          "estimated_completion": "<volatile>",
           "first_session": null,
           "last_session": null,
           "pages_read": 0,
@@ -4471,7 +4254,7 @@
         "current_cycle_stats": {
           "cycle_number": 1,
           "days_elapsed": 0,
-          "estimated_completion": null,
+          "estimated_completion": "<volatile>",
           "first_session": null,
           "last_session": null,
           "pages_read": 0,
@@ -4507,7 +4290,7 @@
         "current_cycle_stats": {
           "cycle_number": 1,
           "days_elapsed": 2,
-          "estimated_completion": "2026-12-19T03:00:00.000Z",
+          "estimated_completion": "<volatile>",
           "first_session": "2026-12-06T03:00:00.000Z",
           "last_session": "2026-12-07T03:00:00.000Z",
           "pages_read": 39,
@@ -6895,7 +6678,7 @@
         "period": {
           "days": 312,
           "from": "2026-02-06T04:58:00.000Z",
-          "to": "2026-12-14T18:05:53.356Z"
+          "to": "<volatile>"
         }
       },
       "success": true
@@ -6973,7 +6756,7 @@
         "period": {
           "days": 348,
           "from": "2026-01-01T00:00:00.000Z",
-          "to": "2026-12-14T18:05:53.378Z"
+          "to": "<volatile>"
         }
       },
       "success": true
@@ -7051,7 +6834,7 @@
         "period": {
           "days": 365,
           "from": "2026-01-01T00:00:00.000Z",
-          "to": "2026-12-31T23:59:59.000Z"
+          "to": "<volatile>"
         }
       },
       "success": true
@@ -7061,9 +6844,7 @@
     "status": 200,
     "body": {
       "data": {
-        "available_years": [
-          2026
-        ],
+        "available_years": [2026],
         "average_pages_per_day": 19.7,
         "books_finished": 13,
         "cycles": [

@@ -12,46 +12,44 @@ import { AIContextRepository } from "../infraestructure/repositories/aiContextRe
 
 describe("AIContextRepository", () => {
   let repository;
-  let mockPool;
-  let mockRequest;
+  let mockDatabaseClient;
   let mockBookRepository;
 
-  let mockMSSQLClient;
+  const getSaveProfileCall = () =>
+    mockDatabaseClient.query.mock.calls.find(
+      ([query]) =>
+        typeof query === "string" &&
+        query.includes("INSERT INTO ReaderProfiles"),
+    );
 
   beforeEach(() => {
     vi.clearAllMocks();
 
-    mockRequest = {
-      query: vi.fn().mockResolvedValue({ recordset: [] }),
-      input: vi.fn().mockReturnThis(),
-    };
-
-    mockPool = {
-      request: vi.fn().mockReturnValue(mockRequest),
-    };
-
-    mockMSSQLClient = {
-      getConnection: vi.fn().mockResolvedValue(mockPool),
+    mockDatabaseClient = {
+      query: vi.fn().mockResolvedValue({ rows: [], rowCount: 0 }),
     };
 
     mockBookRepository = {
       calculateGlobalKPIs: vi.fn(),
     };
 
-    repository = new AIContextRepository(mockMSSQLClient, mockBookRepository);
+    repository = new AIContextRepository(
+      mockDatabaseClient,
+      mockBookRepository,
+    );
   });
 
   describe("getReaderProfile", () => {
     it("should return null when profile does not exist", async () => {
       // Arrange
-      mockRequest.query.mockResolvedValue({ recordset: [] });
+      mockDatabaseClient.query.mockResolvedValue({ rows: [], rowCount: 0 });
 
       // Act
       const result = await repository.getReaderProfile();
 
       // Assert
       expect(result).toBeNull();
-      expect(mockRequest.query).toHaveBeenCalledWith(
+      expect(mockDatabaseClient.query).toHaveBeenCalledWith(
         `
       SELECT 
         id,
@@ -71,15 +69,16 @@ describe("AIContextRepository", () => {
 
     it("should return profile when exists", async () => {
       // Arrange
+      const profileData = {
+        version: 5,
+        schemaVersion: 2,
+        statistics: { totalBooks: 10 },
+      };
       const mockProfile = {
         id: 1,
         version: 5,
         schema_version: 2,
-        profile_data: JSON.stringify({
-          version: 5,
-          schemaVersion: 2,
-          statistics: { totalBooks: 10 },
-        }),
+        profile_data: profileData,
         semantic_summary: "Test summary",
         last_updated: new Date("2026-02-22T10:00:00Z"),
         last_refresh_reason: "book_completed",
@@ -87,7 +86,10 @@ describe("AIContextRepository", () => {
         important_event_pending: false,
       };
 
-      mockRequest.query.mockResolvedValue({ recordset: [mockProfile] });
+      mockDatabaseClient.query.mockResolvedValue({
+        rows: [mockProfile],
+        rowCount: 1,
+      });
 
       // Act
       const result = await repository.getReaderProfile();
@@ -97,7 +99,7 @@ describe("AIContextRepository", () => {
         id: 1,
         version: 5,
         schemaVersion: 2,
-        profileData: JSON.parse(mockProfile.profile_data),
+        profileData,
         semanticSummary: "Test summary",
         lastUpdated: mockProfile.last_updated,
         lastRefreshReason: "book_completed",
@@ -106,7 +108,7 @@ describe("AIContextRepository", () => {
       });
     });
 
-    it("should parse profile_data as JSON correctly", async () => {
+    it("should parse profile_data as JSON string correctly", async () => {
       // Arrange
       const profileData = {
         version: 1,
@@ -127,7 +129,10 @@ describe("AIContextRepository", () => {
         important_event_pending: false,
       };
 
-      mockRequest.query.mockResolvedValue({ recordset: [mockProfile] });
+      mockDatabaseClient.query.mockResolvedValue({
+        rows: [mockProfile],
+        rowCount: 1,
+      });
 
       // Act
       const result = await repository.getReaderProfile();
@@ -148,7 +153,7 @@ describe("AIContextRepository", () => {
       const reason = "initial_seed";
       const tokensUsed = 150;
 
-      mockRequest.query.mockResolvedValue({ recordset: [] });
+      mockDatabaseClient.query.mockResolvedValue({ rows: [], rowCount: 0 });
 
       // Act
       await repository.saveReaderProfile(
@@ -161,42 +166,18 @@ describe("AIContextRepository", () => {
       );
 
       // Assert
-      expect(mockRequest.input).toHaveBeenCalledWith(
-        "version",
-        expect.anything(),
+      const [query, params] = mockDatabaseClient.query.mock.calls[0];
+      expect(query).toContain("INSERT INTO ReaderProfiles");
+      expect(query).toContain("ON CONFLICT (id) DO UPDATE");
+      expect(params).toEqual({
         version,
-      );
-      expect(mockRequest.input).toHaveBeenCalledWith(
-        "schemaVersion",
-        expect.anything(),
         schemaVersion,
-      );
-      expect(mockRequest.input).toHaveBeenCalledWith(
-        "profileData",
-        expect.anything(),
-        JSON.stringify(profileData),
-      );
-      expect(mockRequest.input).toHaveBeenCalledWith(
-        "semanticSummary",
-        expect.anything(),
+        profileData: JSON.stringify(profileData),
         semanticSummary,
-      );
-      expect(mockRequest.input).toHaveBeenCalledWith(
-        "reason",
-        expect.anything(),
         reason,
-      );
-      expect(mockRequest.input).toHaveBeenCalledWith(
-        "tokensUsed",
-        expect.anything(),
         tokensUsed,
-      );
-      expect(mockRequest.input).toHaveBeenCalledWith(
-        "importantEventPending",
-        expect.anything(),
-        false,
-      );
-      expect(mockRequest.query).toHaveBeenCalled();
+        importantEventPending: false,
+      });
     });
 
     it("should update existing profile with incremented version", async () => {
@@ -208,7 +189,7 @@ describe("AIContextRepository", () => {
       const reason = "book_completed";
       const tokensUsed = 280;
 
-      mockRequest.query.mockResolvedValue({ recordset: [] });
+      mockDatabaseClient.query.mockResolvedValue({ rows: [], rowCount: 0 });
 
       // Act
       await repository.saveReaderProfile(
@@ -221,11 +202,8 @@ describe("AIContextRepository", () => {
       );
 
       // Assert
-      expect(mockRequest.input).toHaveBeenCalledWith(
-        "version",
-        expect.anything(),
-        3,
-      );
+      const [, params] = mockDatabaseClient.query.mock.calls[0];
+      expect(params.version).toBe(3);
     });
 
     it("should handle null semantic_summary gracefully", async () => {
@@ -237,7 +215,7 @@ describe("AIContextRepository", () => {
       const reason = "book_abandoned";
       const tokensUsed = 0;
 
-      mockRequest.query.mockResolvedValue({ recordset: [] });
+      mockDatabaseClient.query.mockResolvedValue({ rows: [], rowCount: 0 });
 
       // Act
       await repository.saveReaderProfile(
@@ -250,16 +228,9 @@ describe("AIContextRepository", () => {
       );
 
       // Assert
-      expect(mockRequest.input).toHaveBeenCalledWith(
-        "semanticSummary",
-        expect.anything(),
-        null,
-      );
-      expect(mockRequest.input).toHaveBeenCalledWith(
-        "tokensUsed",
-        expect.anything(),
-        null,
-      );
+      const [, params] = mockDatabaseClient.query.mock.calls[0];
+      expect(params.semanticSummary).toBeNull();
+      expect(params.tokensUsed).toBeNull();
     });
   });
 
@@ -279,11 +250,11 @@ describe("AIContextRepository", () => {
       mockBookRepository.calculateGlobalKPIs.mockResolvedValue(mockKPIs);
 
       // Mock other aggregations
-      mockRequest.query
-        .mockResolvedValueOnce({ recordset: [] }) // topAuthors
-        .mockResolvedValueOnce({ recordset: [] }) // topCountries
-        .mockResolvedValueOnce({ recordset: [] }) // favoriteBooks
-        .mockResolvedValueOnce({ recordset: [] }); // abandonedBooks
+      mockDatabaseClient.query
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 }) // topAuthors
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 }) // topCountries
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 }) // favoriteBooks
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 }); // abandonedBooks
 
       // Act
       const result = await repository.calculateReaderProfile();
@@ -317,11 +288,11 @@ describe("AIContextRepository", () => {
 
       mockBookRepository.calculateGlobalKPIs.mockResolvedValue(emptyKPIs);
 
-      mockRequest.query
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] });
+      mockDatabaseClient.query
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 });
 
       // Act
       const result = await repository.calculateReaderProfile();
@@ -348,15 +319,23 @@ describe("AIContextRepository", () => {
         avgScore: 8.2,
       });
 
-      mockRequest.query
+      mockDatabaseClient.query
         .mockResolvedValueOnce({
-          recordset: [{ name: "Author 1", bookCount: 3 }],
+          rows: [{ name: "Author 1", bookCount: 3 }],
+          rowCount: 1,
         })
         .mockResolvedValueOnce({
-          recordset: [{ name: "Country 1", bookCount: 5 }],
+          rows: [{ name: "Country 1", bookCount: 5 }],
+          rowCount: 1,
         })
-        .mockResolvedValueOnce({ recordset: [{ title: "Book 1", score: 9 }] })
-        .mockResolvedValueOnce({ recordset: [{ title: "Abandoned 1" }] });
+        .mockResolvedValueOnce({
+          rows: [{ title: "Book 1", score: 9 }],
+          rowCount: 1,
+        })
+        .mockResolvedValueOnce({
+          rows: [{ title: "Abandoned 1" }],
+          rowCount: 1,
+        });
 
       // Act
       const result = await repository.calculateReaderProfile();
@@ -386,11 +365,11 @@ describe("AIContextRepository", () => {
         avgScore: 7.5,
       });
 
-      mockRequest.query
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] });
+      mockDatabaseClient.query
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 });
 
       // Act
       const result = await repository.calculateReaderProfile();
@@ -435,11 +414,14 @@ describe("AIContextRepository", () => {
         avgScore: 8.2,
       });
 
-      mockRequest.query
-        .mockResolvedValueOnce({ recordset: mockAuthors })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] });
+      mockDatabaseClient.query
+        .mockResolvedValueOnce({
+          rows: mockAuthors,
+          rowCount: mockAuthors.length,
+        })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 });
 
       // Act
       const result = await repository.calculateReaderProfile();
@@ -471,11 +453,14 @@ describe("AIContextRepository", () => {
         avgScore: 9.5,
       });
 
-      mockRequest.query
-        .mockResolvedValueOnce({ recordset: mockAuthors })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] });
+      mockDatabaseClient.query
+        .mockResolvedValueOnce({
+          rows: mockAuthors,
+          rowCount: mockAuthors.length,
+        })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 });
 
       // Act
       const result = await repository.calculateReaderProfile();
@@ -512,11 +497,14 @@ describe("AIContextRepository", () => {
         avgScore: 8.5,
       });
 
-      mockRequest.query
-        .mockResolvedValueOnce({ recordset: mockAuthors })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] });
+      mockDatabaseClient.query
+        .mockResolvedValueOnce({
+          rows: mockAuthors,
+          rowCount: mockAuthors.length,
+        })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 });
 
       // Act
       const result = await repository.calculateReaderProfile();
@@ -573,11 +561,14 @@ describe("AIContextRepository", () => {
         avgScore: 8.0,
       });
 
-      mockRequest.query
-        .mockResolvedValueOnce({ recordset: mockAuthors })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] });
+      mockDatabaseClient.query
+        .mockResolvedValueOnce({
+          rows: mockAuthors,
+          rowCount: mockAuthors.length,
+        })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 });
 
       // Act
       const result = await repository.calculateReaderProfile();
@@ -607,11 +598,14 @@ describe("AIContextRepository", () => {
         avgScore: 8.1,
       });
 
-      mockRequest.query
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: mockCountries })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] });
+      mockDatabaseClient.query
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({
+          rows: mockCountries,
+          rowCount: mockCountries.length,
+        })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 });
 
       // Act
       const result = await repository.calculateReaderProfile();
@@ -639,11 +633,14 @@ describe("AIContextRepository", () => {
         avgScore: 7.8,
       });
 
-      mockRequest.query
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: mockCountries })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] });
+      mockDatabaseClient.query
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({
+          rows: mockCountries,
+          rowCount: mockCountries.length,
+        })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 });
 
       // Act
       const result = await repository.calculateReaderProfile();
@@ -674,11 +671,14 @@ describe("AIContextRepository", () => {
         avgScore: 8.0,
       });
 
-      mockRequest.query
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: mockCountries })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] });
+      mockDatabaseClient.query
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({
+          rows: mockCountries,
+          rowCount: mockCountries.length,
+        })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 });
 
       // Act
       const result = await repository.calculateReaderProfile();
@@ -712,11 +712,14 @@ describe("AIContextRepository", () => {
         avgScore: 8.5,
       });
 
-      mockRequest.query
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: mockFavorites })
-        .mockResolvedValueOnce({ recordset: [] });
+      mockDatabaseClient.query
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({
+          rows: mockFavorites,
+          rowCount: mockFavorites.length,
+        })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 });
 
       // Act
       const result = await repository.calculateReaderProfile();
@@ -743,11 +746,14 @@ describe("AIContextRepository", () => {
         avgScore: 9.5,
       });
 
-      mockRequest.query
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: mockFavorites })
-        .mockResolvedValueOnce({ recordset: [] });
+      mockDatabaseClient.query
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({
+          rows: mockFavorites,
+          rowCount: mockFavorites.length,
+        })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 });
 
       // Act
       const result = await repository.calculateReaderProfile();
@@ -777,11 +783,14 @@ describe("AIContextRepository", () => {
         avgScore: 9.0,
       });
 
-      mockRequest.query
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: mockFavorites })
-        .mockResolvedValueOnce({ recordset: [] });
+      mockDatabaseClient.query
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({
+          rows: mockFavorites,
+          rowCount: mockFavorites.length,
+        })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 });
 
       // Act
       const result = await repository.calculateReaderProfile();
@@ -812,12 +821,15 @@ describe("AIContextRepository", () => {
         avgScore: 7.5,
       });
 
-      mockRequest.query
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: mockAbandoned });
+      mockDatabaseClient.query
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({
+          rows: mockAbandoned,
+          rowCount: mockAbandoned.length,
+        });
 
       // Act
       const result = await repository.calculateReaderProfile();
@@ -843,12 +855,15 @@ describe("AIContextRepository", () => {
         avgScore: 8.0,
       });
 
-      mockRequest.query
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: mockAbandoned });
+      mockDatabaseClient.query
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({
+          rows: mockAbandoned,
+          rowCount: mockAbandoned.length,
+        });
 
       // Act
       const result = await repository.calculateReaderProfile();
@@ -872,11 +887,11 @@ describe("AIContextRepository", () => {
         avgScore: 8.8,
       });
 
-      mockRequest.query
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] });
+      mockDatabaseClient.query
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 });
 
       // Act
       const result = await repository.calculateReaderProfile();
@@ -895,13 +910,13 @@ describe("AIContextRepository", () => {
         profile_data: JSON.stringify({ schemaVersion: 2 }),
       };
 
-      mockRequest.query
-        .mockResolvedValueOnce({ recordset: [existingProfile] }) // getReaderProfile
-        .mockResolvedValueOnce({ recordset: [] }) // calculateReaderProfile - topAuthors
-        .mockResolvedValueOnce({ recordset: [] }) // topCountries
-        .mockResolvedValueOnce({ recordset: [] }) // favoriteBooks
-        .mockResolvedValueOnce({ recordset: [] }) // abandonedBooks
-        .mockResolvedValueOnce({ recordset: [] }); // saveReaderProfile
+      mockDatabaseClient.query
+        .mockResolvedValueOnce({ rows: [existingProfile], rowCount: 1 }) // getReaderProfile
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 }) // calculateReaderProfile - topAuthors
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 }) // topCountries
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 }) // favoriteBooks
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 }) // abandonedBooks
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 }); // saveReaderProfile
 
       mockBookRepository.calculateGlobalKPIs.mockResolvedValue({
         totalBooks: 10,
@@ -928,22 +943,20 @@ describe("AIContextRepository", () => {
 
       // Assert
       expect(result.version).toBe(6);
-      expect(mockRequest.input).toHaveBeenCalledWith(
-        "version",
-        expect.anything(),
-        6,
-      );
+      const saveCall = getSaveProfileCall();
+      expect(saveCall).toBeDefined();
+      expect(saveCall[1].version).toBe(6);
     });
 
     it("should store last_refresh_reason correctly", async () => {
       // Arrange
-      mockRequest.query
-        .mockResolvedValueOnce({ recordset: [] }) // getReaderProfile
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] });
+      mockDatabaseClient.query
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 }) // getReaderProfile
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 });
 
       mockBookRepository.calculateGlobalKPIs.mockResolvedValue({
         total: 1,
@@ -968,22 +981,20 @@ describe("AIContextRepository", () => {
       await repository.refreshReaderProfile("book_abandoned");
 
       // Assert
-      expect(mockRequest.input).toHaveBeenCalledWith(
-        "reason",
-        expect.anything(),
-        "book_abandoned",
-      );
+      const saveCall = getSaveProfileCall();
+      expect(saveCall).toBeDefined();
+      expect(saveCall[1].reason).toBe("book_abandoned");
     });
 
     it("should handle first refresh (version 1)", async () => {
       // Arrange
-      mockRequest.query
-        .mockResolvedValueOnce({ recordset: [] }) // No existing profile
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] });
+      mockDatabaseClient.query
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 }) // No existing profile
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 });
 
       mockBookRepository.calculateGlobalKPIs.mockResolvedValue({
         totalBooks: 0,
@@ -1009,22 +1020,20 @@ describe("AIContextRepository", () => {
       await repository.refreshReaderProfile("initial_seed");
 
       // Assert
-      expect(mockRequest.input).toHaveBeenCalledWith(
-        "version",
-        expect.anything(),
-        1,
-      );
+      const saveCall = getSaveProfileCall();
+      expect(saveCall).toBeDefined();
+      expect(saveCall[1].version).toBe(1);
     });
 
     it("should generate semantic summary when OpenAI available", async () => {
       // Arrange
-      mockRequest.query
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] });
+      mockDatabaseClient.query
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 });
 
       mockBookRepository.calculateGlobalKPIs.mockResolvedValue({
         total: 5,
@@ -1050,13 +1059,13 @@ describe("AIContextRepository", () => {
 
     it("should handle OpenAI unavailable (semantic_summary = null)", async () => {
       // Arrange
-      mockRequest.query
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] });
+      mockDatabaseClient.query
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 });
 
       mockBookRepository.calculateGlobalKPIs.mockResolvedValue({
         total: 5,
@@ -1078,22 +1087,20 @@ describe("AIContextRepository", () => {
       // Assert
       expect(result.semanticSummary).toBeNull();
       expect(result.tokensUsed).toBe(0);
-      expect(mockRequest.input).toHaveBeenCalledWith(
-        "semanticSummary",
-        expect.anything(),
-        null,
-      );
+      const saveCall = getSaveProfileCall();
+      expect(saveCall).toBeDefined();
+      expect(saveCall[1].semanticSummary).toBeNull();
     });
 
     it("should track token usage correctly", async () => {
       // Arrange
-      mockRequest.query
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] })
-        .mockResolvedValueOnce({ recordset: [] });
+      mockDatabaseClient.query
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 });
 
       mockBookRepository.calculateGlobalKPIs.mockResolvedValue({
         total: 10,
@@ -1113,11 +1120,9 @@ describe("AIContextRepository", () => {
       );
 
       // Assert
-      expect(mockRequest.input).toHaveBeenCalledWith(
-        "tokensUsed",
-        expect.anything(),
-        314,
-      );
+      const saveCall = getSaveProfileCall();
+      expect(saveCall).toBeDefined();
+      expect(saveCall[1].tokensUsed).toBe(314);
       expect(result.tokensUsed).toBe(314);
     });
   });

@@ -11,35 +11,20 @@ import { ConflictError } from "../errors/index.js";
 import { BookStatus } from "@reading-vault/common";
 import { Book } from "../models/Book.js";
 
-// Mock transaction and request (must be defined before vi.mock)
-const mockRequest = {
-  input: vi.fn().mockReturnThis(),
+// Mock database client with transaction support
+const mockTransaction = {
   query: vi.fn(),
 };
 
-const mockTransaction = {
-  begin: vi.fn().mockResolvedValue(undefined),
-  commit: vi.fn().mockResolvedValue(undefined),
-  rollback: vi.fn().mockResolvedValue(undefined),
-  request: vi.fn().mockReturnValue(mockRequest),
+const mockDatabaseClient = {
+  query: vi.fn(),
+  withTransaction: vi.fn(async (callback) => callback(mockTransaction)),
 };
 
-// Mock mssql module (must be hoisted)
-vi.mock("mssql", () => ({
-  default: {
-    Transaction: vi.fn(() => mockTransaction),
-    Request: vi.fn(() => mockRequest),
-    Int: {},
-    NVarChar: {},
-  },
-}));
-
-// Import service AFTER mocks are set up
 import { CreateBookService } from "../services/createBookService.js";
 
 describe("CreateBookService", () => {
   let service;
-  let mockMssqlClient;
   let mockBookRepository;
   let mockAuthorRepository;
   let mockCountryRepository;
@@ -48,13 +33,14 @@ describe("CreateBookService", () => {
   beforeEach(() => {
     // Reset all mocks
     vi.clearAllMocks();
-    mockRequest.input.mockReturnThis();
-    mockRequest.query.mockResolvedValue({ recordset: [{ id: 1 }] });
-
-    // Mock MSSQL client
-    mockMssqlClient = {
-      getConnection: vi.fn().mockResolvedValue({}),
-    };
+    mockTransaction.query.mockResolvedValue({
+      rows: [{ id: 1 }],
+      rowCount: 1,
+    });
+    mockDatabaseClient.query.mockResolvedValue({ rows: [], rowCount: 0 });
+    mockDatabaseClient.withTransaction.mockImplementation(async (callback) =>
+      callback(mockTransaction),
+    );
 
     // Mock repositories
     mockBookRepository = {
@@ -78,7 +64,7 @@ describe("CreateBookService", () => {
 
     // Instantiate service
     service = new CreateBookService(
-      mockMssqlClient,
+      mockDatabaseClient,
       mockBookRepository,
       mockAuthorRepository,
       mockCountryRepository,
@@ -129,7 +115,10 @@ describe("CreateBookService", () => {
       mockBookRepository.findByIsbn.mockResolvedValue(null);
       mockAuthorRepository.findByName.mockResolvedValue(null);
       mockAuthorRepository.create.mockResolvedValue(mockAuthor);
-      mockRequest.query.mockResolvedValue({ recordset: [{ id: 1 }] });
+      mockTransaction.query.mockResolvedValue({
+        rows: [{ id: 1 }],
+        rowCount: 1,
+      });
       mockBookRepository.create.mockResolvedValue(mockBook);
 
       // Act
@@ -185,7 +174,10 @@ describe("CreateBookService", () => {
       mockCountryRepository.create.mockResolvedValue(mockCountry);
       mockAuthorRepository.findByName.mockResolvedValue(null);
       mockAuthorRepository.create.mockResolvedValue(mockAuthor);
-      mockRequest.query.mockResolvedValue({ recordset: [{ id: 1 }] }); // WISH_LIST status ID
+      mockTransaction.query.mockResolvedValue({
+        rows: [{ id: 1 }],
+        rowCount: 1,
+      }); // WISH_LIST status ID
       mockBookRepository.create.mockResolvedValue(mockBook);
       mockBookStatusHistoryRepository.create.mockResolvedValue(undefined);
 
@@ -229,7 +221,7 @@ describe("CreateBookService", () => {
         },
         mockTransaction,
       );
-      expect(mockTransaction.commit).toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).toHaveBeenCalledTimes(1);
       expect(result).toEqual(mockBook);
     });
 
@@ -263,7 +255,10 @@ describe("CreateBookService", () => {
       mockBookRepository.findByIsbn.mockResolvedValue(null);
       mockCountryRepository.findByName.mockResolvedValue(mockCountry); // Existing country
       mockAuthorRepository.findByName.mockResolvedValue(mockAuthor); // Existing author
-      mockRequest.query.mockResolvedValue({ recordset: [{ id: 1 }] });
+      mockTransaction.query.mockResolvedValue({
+        rows: [{ id: 1 }],
+        rowCount: 1,
+      });
       mockBookRepository.create.mockResolvedValue(mockBook);
 
       // Act
@@ -306,7 +301,10 @@ describe("CreateBookService", () => {
       mockBookRepository.findByIsbn.mockResolvedValue(null);
       mockAuthorRepository.findByName.mockResolvedValue(null);
       mockAuthorRepository.create.mockResolvedValue(mockAuthor);
-      mockRequest.query.mockResolvedValue({ recordset: [{ id: 1 }] });
+      mockTransaction.query.mockResolvedValue({
+        rows: [{ id: 1 }],
+        rowCount: 1,
+      });
       mockBookRepository.create.mockResolvedValue(mockBook);
 
       // Act
@@ -348,7 +346,10 @@ describe("CreateBookService", () => {
 
       mockAuthorRepository.findByName.mockResolvedValue(null);
       mockAuthorRepository.create.mockResolvedValue(mockAuthor);
-      mockRequest.query.mockResolvedValue({ recordset: [{ id: 1 }] });
+      mockTransaction.query.mockResolvedValue({
+        rows: [{ id: 1 }],
+        rowCount: 1,
+      });
       mockBookRepository.create.mockResolvedValue(mockBook);
 
       // Act
@@ -384,7 +385,10 @@ describe("CreateBookService", () => {
 
       mockAuthorRepository.findByName.mockResolvedValue(null);
       mockAuthorRepository.create.mockResolvedValue(mockAuthor);
-      mockRequest.query.mockResolvedValue({ recordset: [{ id: 1 }] });
+      mockTransaction.query.mockResolvedValue({
+        rows: [{ id: 1 }],
+        rowCount: 1,
+      });
       mockBookRepository.create.mockResolvedValue(mockBook);
 
       // Act
@@ -423,7 +427,10 @@ describe("CreateBookService", () => {
 
       mockAuthorRepository.findByName.mockResolvedValue(null);
       mockAuthorRepository.create.mockResolvedValue(mockAuthor);
-      mockRequest.query.mockResolvedValue({ recordset: [{ id: 1 }] });
+      mockTransaction.query.mockResolvedValue({
+        rows: [{ id: 1 }],
+        rowCount: 1,
+      });
       mockBookRepository.create.mockResolvedValue(mockBook);
 
       // Act
@@ -441,7 +448,7 @@ describe("CreateBookService", () => {
       );
     });
 
-    it("should commit transaction on success", async () => {
+    it("should execute writes within a transaction on success", async () => {
       // Arrange
       const input = {
         title: "Test Book",
@@ -464,16 +471,20 @@ describe("CreateBookService", () => {
 
       mockAuthorRepository.findByName.mockResolvedValue(null);
       mockAuthorRepository.create.mockResolvedValue(mockAuthor);
-      mockRequest.query.mockResolvedValue({ recordset: [{ id: 1 }] });
+      mockTransaction.query.mockResolvedValue({
+        rows: [{ id: 1 }],
+        rowCount: 1,
+      });
       mockBookRepository.create.mockResolvedValue(mockBook);
 
       // Act
       await service.execute(input);
 
       // Assert
-      expect(mockTransaction.begin).toHaveBeenCalled();
-      expect(mockTransaction.commit).toHaveBeenCalled();
-      expect(mockTransaction.rollback).not.toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).toHaveBeenCalledTimes(1);
+      expect(mockDatabaseClient.withTransaction).toHaveBeenCalledWith(
+        expect.any(Function),
+      );
     });
   });
 
@@ -507,10 +518,10 @@ describe("CreateBookService", () => {
         "Book with ISBN 9780134494166 already exists",
       );
       // Transaction is not started when ISBN conflict is detected (happens before transaction)
-      expect(mockTransaction.rollback).not.toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).not.toHaveBeenCalled();
     });
 
-    it("should rollback transaction on error", async () => {
+    it("should propagate error from transaction", async () => {
       // Arrange
       const input = {
         title: "Test Book",
@@ -524,8 +535,8 @@ describe("CreateBookService", () => {
 
       // Act & Assert
       await expect(service.execute(input)).rejects.toThrow("Database error");
-      expect(mockTransaction.rollback).toHaveBeenCalled();
-      expect(mockTransaction.commit).not.toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).toHaveBeenCalledTimes(1);
+      expect(mockBookRepository.create).not.toHaveBeenCalled();
     });
 
     it("should create book with custom status COMPLETED for legacy books", async () => {
@@ -557,7 +568,10 @@ describe("CreateBookService", () => {
       mockBookRepository.findByIsbn.mockResolvedValue(null);
       mockAuthorRepository.findByName.mockResolvedValue(null);
       mockAuthorRepository.create.mockResolvedValue(mockAuthor);
-      mockRequest.query.mockResolvedValue({ recordset: [{ id: 3 }] }); // COMPLETED status ID
+      mockTransaction.query.mockResolvedValue({
+        rows: [{ id: 3 }],
+        rowCount: 1,
+      }); // COMPLETED status ID
       mockBookRepository.create.mockResolvedValue(mockBook);
       mockBookStatusHistoryRepository.create.mockResolvedValue(undefined);
 
@@ -565,10 +579,11 @@ describe("CreateBookService", () => {
       const result = await service.execute(input);
 
       // Assert
-      expect(mockRequest.query).toHaveBeenCalledWith(
+      expect(mockTransaction.query).toHaveBeenCalledWith(
         expect.stringContaining(
           "SELECT id FROM BookStatuses WHERE internal_code = @statusCode",
         ),
+        { statusCode: BookStatus.COMPLETED },
       );
       expect(mockBookRepository.create).toHaveBeenCalledWith(
         {
@@ -624,7 +639,10 @@ describe("CreateBookService", () => {
       mockBookRepository.findByIsbn.mockResolvedValue(null);
       mockAuthorRepository.findByName.mockResolvedValue(null);
       mockAuthorRepository.create.mockResolvedValue(mockAuthor);
-      mockRequest.query.mockResolvedValue({ recordset: [{ id: 2 }] }); // READING status ID
+      mockTransaction.query.mockResolvedValue({
+        rows: [{ id: 2 }],
+        rowCount: 1,
+      }); // READING status ID
       mockBookRepository.create.mockResolvedValue(mockBook);
       mockBookStatusHistoryRepository.create.mockResolvedValue(undefined);
 
@@ -684,7 +702,10 @@ describe("CreateBookService", () => {
       mockBookRepository.findByIsbn.mockResolvedValue(null);
       mockAuthorRepository.findByName.mockResolvedValue(null);
       mockAuthorRepository.create.mockResolvedValue(mockAuthor);
-      mockRequest.query.mockResolvedValue({ recordset: [{ id: 1 }] }); // WISH_LIST status ID
+      mockTransaction.query.mockResolvedValue({
+        rows: [{ id: 1 }],
+        rowCount: 1,
+      }); // WISH_LIST status ID
       mockBookRepository.create.mockResolvedValue(mockBook);
       mockBookStatusHistoryRepository.create.mockResolvedValue(undefined);
 
