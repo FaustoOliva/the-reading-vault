@@ -12,8 +12,6 @@
  * - Read-only projections: the service composes them into domain entities
  */
 
-import sql from "mssql";
-
 /**
  * Finished cycles are cycles that reached review (PENDING_SCORE).
  * Books imported directly as COMPLETED have no PENDING_SCORE event, so they
@@ -32,9 +30,15 @@ const FINISHED_CYCLES_CTE = `
   )
 `;
 
+/*
+ * Timestamps are stored as instants whose wall clock matches the historical
+ * naive DATETIME values. Year/month/day extraction therefore runs in UTC so
+ * calendar boundaries do not depend on the server session timezone.
+ */
+
 export class ReadingStatsRepository {
-  constructor(mssqlClient) {
-    this.mssqlClient = mssqlClient;
+  constructor(databaseClient) {
+    this.databaseClient = databaseClient;
   }
 
   /**
@@ -43,8 +47,6 @@ export class ReadingStatsRepository {
    * @returns {Promise<Array<Object>>} Finished cycles, most recent finish first
    */
   async getFinishedCyclesByYear(year) {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
       ${FINISHED_CYCLES_CTE}
       SELECT
@@ -62,26 +64,22 @@ export class ReadingStatsRepository {
       FROM finished_cycles fc
       INNER JOIN Books b ON b.id = fc.book_id
       INNER JOIN Authors a ON a.id = b.author_id
-      OUTER APPLY (
+      LEFT JOIN LATERAL (
         SELECT
           COUNT(*) AS sessions_count,
-          ISNULL(SUM(rs.pages_read), 0) AS pages_read,
+          COALESCE(SUM(rs.pages_read), 0) AS pages_read,
           MIN(rs.occurred_at) AS first_session,
           MAX(rs.occurred_at) AS last_session
         FROM ReadingSessions rs
         WHERE rs.book_id = fc.book_id
           AND rs.reading_cycle = fc.reading_cycle
-      ) cycle_stats
-      WHERE YEAR(fc.finished_at) = @year
+      ) cycle_stats ON true
+      WHERE EXTRACT(YEAR FROM (fc.finished_at AT TIME ZONE 'UTC')) = @year
       ORDER BY fc.finished_at DESC, b.title ASC
     `;
 
-    const result = await pool
-      .request()
-      .input("year", sql.Int, year)
-      .query(query);
-
-    return result.recordset;
+    const result = await this.databaseClient.query(query, { year });
+    return result.rows;
   }
 
   /**
@@ -90,24 +88,18 @@ export class ReadingStatsRepository {
    * @returns {Promise<Date[]>} Distinct session dates
    */
   async getReadingDaysInFinishedCycles(year) {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
       ${FINISHED_CYCLES_CTE}
-      SELECT DISTINCT CAST(rs.occurred_at AS DATE) AS session_date
+      SELECT DISTINCT (rs.occurred_at AT TIME ZONE 'UTC')::date AS session_date
       FROM ReadingSessions rs
       INNER JOIN finished_cycles fc
         ON fc.book_id = rs.book_id
         AND fc.reading_cycle = rs.reading_cycle
-      WHERE YEAR(fc.finished_at) = @year
+      WHERE EXTRACT(YEAR FROM (fc.finished_at AT TIME ZONE 'UTC')) = @year
     `;
 
-    const result = await pool
-      .request()
-      .input("year", sql.Int, year)
-      .query(query);
-
-    return result.recordset.map((record) => record.session_date);
+    const result = await this.databaseClient.query(query, { year });
+    return result.rows.map((record) => record.session_date);
   }
 
   /**
@@ -120,24 +112,41 @@ export class ReadingStatsRepository {
    * @returns {Promise<Array<{month_number: number, pages_read: number}>>} Sparse monthly rows
    */
   async getMonthlyReadingActivity(year) {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
       SELECT
-        MONTH(rs.occurred_at) AS month_number,
-        ISNULL(SUM(rs.pages_read), 0) AS pages_read
+        EXTRACT(MONTH FROM (rs.occurred_at AT TIME ZONE 'UTC')) AS month_number,
+        COALESCE(SUM(rs.pages_read), 0) AS pages_read
       FROM ReadingSessions rs
-      WHERE YEAR(rs.occurred_at) = @year
-      GROUP BY MONTH(rs.occurred_at)
+      WHERE EXTRACT(YEAR FROM (rs.occurred_at AT TIME ZONE 'UTC')) = @year
+      GROUP BY EXTRACT(MONTH FROM (rs.occurred_at AT TIME ZONE 'UTC'))
       ORDER BY month_number ASC
     `;
 
-    const result = await pool
-      .request()
-      .input("year", sql.Int, year)
-      .query(query);
+    const result = await this.databaseClient.query(query, { year });
+    return result.rows;
+  }
 
-    return result.recordset;
+  /**
+   * Get the pages logged per calendar day of a year across every reading session.
+   * Scope matches getMonthlyReadingActivity: sessions are selected by their
+   * reading date, not by book status or reading cycle finish. ReadingSessions
+   * rows are never soft-deleted in this schema, so no deletion filter applies.
+   * @param {number} year - Calendar year of the session reading date
+   * @returns {Promise<Array<{date: string, pages_read: number}>>} Sparse daily rows (YYYY-MM-DD), oldest first
+   */
+  async getDailyReadingActivity(year) {
+    const query = `
+      SELECT
+        to_char((rs.occurred_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') AS "date",
+        COALESCE(SUM(rs.pages_read), 0) AS pages_read
+      FROM ReadingSessions rs
+      WHERE EXTRACT(YEAR FROM (rs.occurred_at AT TIME ZONE 'UTC')) = @year
+      GROUP BY (rs.occurred_at AT TIME ZONE 'UTC')::date
+      ORDER BY (rs.occurred_at AT TIME ZONE 'UTC')::date ASC
+    `;
+
+    const result = await this.databaseClient.query(query, { year });
+    return result.rows;
   }
 
   /**
@@ -145,18 +154,15 @@ export class ReadingStatsRepository {
    * @returns {Promise<number[]>} Years, newest first
    */
   async getFinishedCycleYears() {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
-      SELECT DISTINCT YEAR(bsh.created_at) AS finish_year
+      SELECT DISTINCT EXTRACT(YEAR FROM (bsh.created_at AT TIME ZONE 'UTC')) AS finish_year
       FROM BookStatusHistory bsh
       INNER JOIN BookStatuses ns ON bsh.new_status_id = ns.id
       WHERE ns.internal_code = 'PENDING_SCORE'
       ORDER BY finish_year DESC
     `;
 
-    const result = await pool.request().query(query);
-
-    return result.recordset.map((record) => record.finish_year);
+    const result = await this.databaseClient.query(query);
+    return result.rows.map((record) => record.finish_year);
   }
 }

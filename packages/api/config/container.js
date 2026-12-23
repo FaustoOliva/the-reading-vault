@@ -12,7 +12,7 @@ import { BookTypesController } from "../controllers/bookTypesController.js";
 import { GenresController } from "../controllers/genresController.js";
 import { KpiController } from "../controllers/kpiController.js";
 import { AIController } from "../controllers/aiController.js";
-import { MSSQLClient } from "../infraestructure/config/database.js";
+import { PostgresClient } from "../infraestructure/database/postgresClient.js";
 import { DatabaseRepository } from "../infraestructure/database/DatabaseRepository.js";
 import { BookRepository } from "../infraestructure/repositories/bookRepository.js";
 import { AuthorRepository } from "../infraestructure/repositories/authorRepository.js";
@@ -56,26 +56,30 @@ export class DIContainer {
    * Initialize database client
    */
   _initDatabase() {
-    const mssqlClient = new MSSQLClient(config.database);
-    this.instances.set("mssqlClient", mssqlClient);
+    const databaseClient = new PostgresClient({
+      connectionString: config.database.connectionString,
+    });
+    this.instances.set("databaseClient", databaseClient);
   }
 
   /**
    * Initialize all repositories
    */
   _initRepositories() {
-    const mssqlClient = this.instances.get("mssqlClient");
-    const databaseRepository = new DatabaseRepository(mssqlClient);
-    const bookRepository = new BookRepository(mssqlClient);
-    const authorRepository = new AuthorRepository(mssqlClient);
-    const countryRepository = new CountryRepository(mssqlClient);
-    const bookTypesRepository = new BookTypesRepository(mssqlClient);
-    const genresRepository = new GenresRepository(mssqlClient);
-    const readingSessionRepository = new ReadingSessionRepository(mssqlClient);
-    const bookStatusHistoryRepository = new BookStatusHistoryRepository(
-      mssqlClient,
+    const databaseClient = this.instances.get("databaseClient");
+    const databaseRepository = new DatabaseRepository(databaseClient);
+    const bookRepository = new BookRepository(databaseClient);
+    const authorRepository = new AuthorRepository(databaseClient);
+    const countryRepository = new CountryRepository(databaseClient);
+    const bookTypesRepository = new BookTypesRepository(databaseClient);
+    const genresRepository = new GenresRepository(databaseClient);
+    const readingSessionRepository = new ReadingSessionRepository(
+      databaseClient,
     );
-    const readingStatsRepository = new ReadingStatsRepository(mssqlClient);
+    const bookStatusHistoryRepository = new BookStatusHistoryRepository(
+      databaseClient,
+    );
+    const readingStatsRepository = new ReadingStatsRepository(databaseClient);
 
     this.instances.set("databaseRepository", databaseRepository);
     this.instances.set("bookRepository", bookRepository);
@@ -93,7 +97,7 @@ export class DIContainer {
     // AI Infrastructure
     const openAIClient = new OpenAIClient(config.openai);
     const aiContextRepository = new AIContextRepository(
-      mssqlClient,
+      databaseClient,
       bookRepository,
     );
 
@@ -105,7 +109,7 @@ export class DIContainer {
    * Initialize all services with their dependencies
    */
   _initServices() {
-    const mssqlClient = this.instances.get("mssqlClient");
+    const databaseClient = this.instances.get("databaseClient");
     const bookRepository = this.instances.get("bookRepository");
     const authorRepository = this.instances.get("authorRepository");
     const countryRepository = this.instances.get("countryRepository");
@@ -127,14 +131,14 @@ export class DIContainer {
       readingSessionRepository,
     );
     const createBookService = new CreateBookService(
-      mssqlClient,
+      databaseClient,
       bookRepository,
       authorRepository,
       countryRepository,
       bookStatusHistoryRepository,
     );
     const logReadingSessionService = new LogReadingSessionService(
-      mssqlClient,
+      databaseClient,
       bookRepository,
       readingSessionRepository,
       bookStatusHistoryRepository,
@@ -143,23 +147,23 @@ export class DIContainer {
       readingSessionRepository,
     );
     const updateBookService = new UpdateBookService(
-      mssqlClient,
+      databaseClient,
       bookRepository,
     );
     const reviewBookService = new ReviewBookService(
-      mssqlClient,
+      databaseClient,
       bookRepository,
       bookStatusHistoryRepository,
       null, // Will be set after getReaderProfileService is created
     );
     const reopenBookService = new ReopenBookService(
-      mssqlClient,
+      databaseClient,
       bookRepository,
       bookStatusHistoryRepository,
       null, // Will be set after getReaderProfileService is created
     );
     const requestReviewService = new RequestReviewService(
-      mssqlClient,
+      databaseClient,
       bookRepository,
       bookStatusHistoryRepository,
     );
@@ -292,10 +296,10 @@ export class DIContainer {
       "recommendBooksByFavoriteAuthorsService",
     );
 
-    const mssqlClient = this.instances.get("mssqlClient");
+    const databaseClient = this.instances.get("databaseClient");
     this.instances.set(
       "healthController",
-      new HealthController(mssqlClient, this),
+      new HealthController(databaseClient, this),
     );
     this.instances.set(
       "booksController",
@@ -392,7 +396,7 @@ export class DIContainer {
    * Get database client
    */
   getDatabase() {
-    return this.instances.get("mssqlClient");
+    return this.instances.get("databaseClient");
   }
 
   /**

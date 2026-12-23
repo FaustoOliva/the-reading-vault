@@ -19,27 +19,20 @@ import {
   BadRequestError,
 } from "../errors/index.js";
 
-// Mock transaction (must be defined before vi.mock)
+// Mock database client with transaction support
 const mockTransaction = {
-  begin: vi.fn().mockResolvedValue(undefined),
-  commit: vi.fn().mockResolvedValue(undefined),
-  rollback: vi.fn().mockResolvedValue(undefined),
-  request: vi.fn().mockReturnThis(),
+  query: vi.fn(),
 };
 
-// Mock mssql module (must be hoisted)
-vi.mock("mssql", () => ({
-  default: {
-    Transaction: vi.fn(() => mockTransaction),
-  },
-}));
+const mockDatabaseClient = {
+  query: vi.fn(),
+  withTransaction: vi.fn(async (callback) => callback(mockTransaction)),
+};
 
-// Import service AFTER mocks are set up
 import { LogReadingSessionService } from "../services/logReadingSessionService.js";
 
 describe("LogReadingSessionService", () => {
   let service;
-  let mockMssqlClient;
   let mockBookRepository;
   let mockReadingSessionRepository;
   let mockBookStatusHistoryRepository;
@@ -47,11 +40,11 @@ describe("LogReadingSessionService", () => {
   beforeEach(() => {
     // Reset all mocks
     vi.clearAllMocks();
-
-    // Create mock MSSQL client
-    mockMssqlClient = {
-      getConnection: vi.fn().mockResolvedValue({}),
-    };
+    mockTransaction.query.mockResolvedValue({ rows: [], rowCount: 0 });
+    mockDatabaseClient.query.mockResolvedValue({ rows: [], rowCount: 0 });
+    mockDatabaseClient.withTransaction.mockImplementation(async (callback) =>
+      callback(mockTransaction),
+    );
 
     // Create mock repositories
     mockBookRepository = {
@@ -70,7 +63,7 @@ describe("LogReadingSessionService", () => {
 
     // Instantiate service
     service = new LogReadingSessionService(
-      mockMssqlClient,
+      mockDatabaseClient,
       mockBookRepository,
       mockReadingSessionRepository,
       mockBookStatusHistoryRepository,
@@ -94,7 +87,7 @@ describe("LogReadingSessionService", () => {
       // Act & Assert
       await expect(service.execute(input)).rejects.toThrow(BookClosedError);
       // Note: Transaction never begins for validation errors, so rollback is not called
-      expect(mockTransaction.begin).not.toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).not.toHaveBeenCalled();
     });
   });
 
@@ -115,7 +108,7 @@ describe("LogReadingSessionService", () => {
       // Act & Assert
       await expect(service.execute(input)).rejects.toThrow();
       // Note: Transaction never begins for validation errors, so rollback is not called
-      expect(mockTransaction.begin).not.toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).not.toHaveBeenCalled();
     });
   });
 
@@ -128,7 +121,7 @@ describe("LogReadingSessionService", () => {
       // Act & Assert
       await expect(service.execute(input)).rejects.toThrow(NotFoundError);
       // Note: Transaction never begins when book not found, so rollback is not called
-      expect(mockTransaction.begin).not.toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).not.toHaveBeenCalled();
     });
   });
 
@@ -151,7 +144,7 @@ describe("LogReadingSessionService", () => {
       // 150 (current) + 200 (new) = 350 > 300 (total)
       await expect(service.execute(input)).rejects.toThrow(BadRequestError);
       // Note: Transaction never begins for validation errors, so rollback is not called
-      expect(mockTransaction.begin).not.toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).not.toHaveBeenCalled();
     });
 
     it("should allow pages_read that equals remaining pages exactly", async () => {
@@ -181,7 +174,7 @@ describe("LogReadingSessionService", () => {
 
       // Assert
       expect(result).toEqual(expectedSession);
-      expect(mockTransaction.commit).toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -227,7 +220,7 @@ describe("LogReadingSessionService", () => {
         },
         mockTransaction,
       );
-      expect(mockTransaction.commit).toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -273,7 +266,7 @@ describe("LogReadingSessionService", () => {
         },
         mockTransaction,
       );
-      expect(mockTransaction.commit).toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -319,7 +312,7 @@ describe("LogReadingSessionService", () => {
         },
         mockTransaction,
       );
-      expect(mockTransaction.commit).toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).toHaveBeenCalledTimes(1);
     });
 
     it("should NOT auto-complete when pages_read is less than total_pages", async () => {
@@ -350,12 +343,12 @@ describe("LogReadingSessionService", () => {
       // Assert
       expect(mockBookRepository.updateStatus).not.toHaveBeenCalled();
       expect(mockBookStatusHistoryRepository.create).not.toHaveBeenCalled();
-      expect(mockTransaction.commit).toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).toHaveBeenCalledTimes(1);
     });
   });
 
   describe("Transaction Integrity", () => {
-    it("should rollback transaction on any error", async () => {
+    it("should propagate any error from transaction", async () => {
       // Arrange
       const input = { bookId: 1, pagesRead: 50 };
       const book = new Book({
@@ -374,8 +367,7 @@ describe("LogReadingSessionService", () => {
 
       // Act & Assert
       await expect(service.execute(input)).rejects.toThrow("DB Error");
-      expect(mockTransaction.rollback).toHaveBeenCalled();
-      expect(mockTransaction.commit).not.toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).toHaveBeenCalledTimes(1);
     });
   });
 

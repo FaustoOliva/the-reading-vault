@@ -12,11 +12,9 @@
  * - Receives DB session/transaction explicitly when needed
  */
 
-import sql from "mssql";
-
 export class AuthorRepository {
-  constructor(mssqlClient) {
-    this.mssqlClient = mssqlClient;
+  constructor(databaseClient) {
+    this.databaseClient = databaseClient;
   }
 
   /**
@@ -25,10 +23,8 @@ export class AuthorRepository {
    * @returns {Promise<{id: number, name: string, nationality: string | null} | null>}
    */
   async getById(authorId) {
-    const pool = await this.mssqlClient.getConnection();
-
-    const result = await pool.request().input("authorId", sql.Int, authorId)
-      .query(`
+    const result = await this.databaseClient.query(
+      `
         SELECT
           A.id,
           A.name,
@@ -36,13 +32,15 @@ export class AuthorRepository {
         FROM Authors A
         LEFT JOIN Countries C ON A.nationality_id = C.id
         WHERE A.id = @authorId
-      `);
+      `,
+      { authorId },
+    );
 
-    if (result.recordset.length === 0) {
+    if (result.rows.length === 0) {
       return null;
     }
 
-    return result.recordset[0];
+    return result.rows[0];
   }
 
   /**
@@ -51,17 +49,16 @@ export class AuthorRepository {
    * @returns {Promise<Array<{id: number, name: string, nationality: string | null}>>}
    */
   async getAll(filters = {}) {
-    const pool = await this.mssqlClient.getConnection();
-    const request = pool.request();
-
     let whereClause = "";
+    const params = {};
 
     if (filters.nameLike) {
-      whereClause = "WHERE A.name LIKE @nameLike";
-      request.input("nameLike", sql.NVarChar, `%${filters.nameLike}%`);
+      whereClause = "WHERE A.name ILIKE @nameLike";
+      params.nameLike = `%${filters.nameLike}%`;
     }
 
-    const result = await request.query(`
+    const result = await this.databaseClient.query(
+      `
       SELECT 
         A.id,
         A.name,
@@ -69,10 +66,12 @@ export class AuthorRepository {
       FROM Authors A
       LEFT JOIN Countries C ON A.nationality_id = C.id
       ${whereClause}
-      ORDER BY A.name ASC
-    `);
+      ORDER BY A.name COLLATE "es-x-icu" ASC
+    `,
+      params,
+    );
 
-    return result.recordset;
+    return result.rows;
   }
 
   /**
@@ -81,37 +80,36 @@ export class AuthorRepository {
    * @returns {Promise<{id: number, name: string, nationalityId: number | null} | null>}
    */
   async findByName(name) {
-    const pool = await this.mssqlClient.getConnection();
-
-    const result = await pool.request().input("name", sql.NVarChar, name)
-      .query(`
-        SELECT id, name, nationality_id AS nationalityId
+    const result = await this.databaseClient.query(
+      `
+        SELECT id, name, nationality_id AS "nationalityId"
         FROM Authors
         WHERE LOWER(name) = LOWER(@name)
-      `);
+      `,
+      { name },
+    );
 
-    return result.recordset.length > 0 ? result.recordset[0] : null;
+    return result.rows.length > 0 ? result.rows[0] : null;
   }
 
   /**
    * Create a new author
    * @param {Object} data - { name, nationalityId }
-   * @param {sql.Transaction} transaction - Required transaction
+   * @param {Object} transaction - Required transaction
    * @returns {Promise<{id: number, name: string, nationalityId: number | null}>}
    */
   async create(data, transaction) {
     const { name, nationalityId } = data;
 
-    const request = new sql.Request(transaction);
-
-    const result = await request
-      .input("name", sql.NVarChar, name)
-      .input("nationalityId", sql.Int, nationalityId || null).query(`
+    const result = await transaction.query(
+      `
         INSERT INTO Authors (name, nationality_id)
-        OUTPUT INSERTED.id, INSERTED.name, INSERTED.nationality_id AS nationalityId
         VALUES (@name, @nationalityId)
-      `);
+        RETURNING id, name, nationality_id AS "nationalityId"
+      `,
+      { name, nationalityId: nationalityId || null },
+    );
 
-    return result.recordset[0];
+    return result.rows[0];
   }
 }

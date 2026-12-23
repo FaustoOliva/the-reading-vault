@@ -13,6 +13,7 @@ describe("GetAnnualReadingSummaryService", () => {
       getReadingDaysInFinishedCycles: vi.fn(),
       getFinishedCycleYears: vi.fn(),
       getMonthlyReadingActivity: vi.fn(),
+      getDailyReadingActivity: vi.fn(),
     };
 
     service = new GetAnnualReadingSummaryService(mockReadingStatsRepository);
@@ -44,6 +45,10 @@ describe("GetAnnualReadingSummaryService", () => {
       { month_number: 1, pages_read: 100 },
       { month_number: 2, pages_read: 60 },
     ]);
+    mockReadingStatsRepository.getDailyReadingActivity.mockResolvedValue([
+      { date: "2026-01-10", pages_read: 40 },
+      { date: "2026-01-12", pages_read: 60 },
+    ]);
 
     const result = await service.execute(2026);
 
@@ -52,6 +57,9 @@ describe("GetAnnualReadingSummaryService", () => {
     ).toHaveBeenCalledWith(2026);
     expect(
       mockReadingStatsRepository.getMonthlyReadingActivity,
+    ).toHaveBeenCalledWith(2026);
+    expect(
+      mockReadingStatsRepository.getDailyReadingActivity,
     ).toHaveBeenCalledWith(2026);
     expect(result.year).toBe(2026);
     expect(result.books_finished).toBe(1);
@@ -63,6 +71,23 @@ describe("GetAnnualReadingSummaryService", () => {
     expect(result.monthly_activity[0]).toEqual({ month: 1, pages_read: 100 });
     expect(result.monthly_activity[1]).toEqual({ month: 2, pages_read: 60 });
     expect(result.monthly_activity[2]).toEqual({ month: 3, pages_read: 0 });
+    expect(result.daily_activity).toHaveLength(365);
+    expect(result.daily_activity[0]).toEqual({
+      date: "2026-01-01",
+      pages_read: 0,
+    });
+    expect(result.daily_activity[9]).toEqual({
+      date: "2026-01-10",
+      pages_read: 40,
+    });
+    expect(result.daily_activity[11]).toEqual({
+      date: "2026-01-12",
+      pages_read: 60,
+    });
+    expect(result.daily_activity[364]).toEqual({
+      date: "2026-12-31",
+      pages_read: 0,
+    });
     expect(result.cycles[0]).toMatchObject({
       book_id: 1,
       title: "El túnel",
@@ -79,6 +104,8 @@ describe("GetAnnualReadingSummaryService", () => {
       [],
     );
     mockReadingStatsRepository.getFinishedCycleYears.mockResolvedValue([]);
+    mockReadingStatsRepository.getMonthlyReadingActivity.mockResolvedValue([]);
+    mockReadingStatsRepository.getDailyReadingActivity.mockResolvedValue([]);
 
     const result = await service.execute(2027);
 
@@ -87,6 +114,11 @@ describe("GetAnnualReadingSummaryService", () => {
     expect(result.reading_days).toBe(0);
     expect(result.average_pages_per_day).toBeNull();
     expect(result.cycles).toEqual([]);
+    expect(result.monthly_activity).toHaveLength(12);
+    expect(result.daily_activity).toHaveLength(365);
+    expect(result.daily_activity.every((day) => day.pages_read === 0)).toBe(
+      true,
+    );
     expect(result.highlights).toEqual({
       fastest_finish: null,
       longest_book: null,

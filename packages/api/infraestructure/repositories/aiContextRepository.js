@@ -17,11 +17,9 @@
  * - Aggregations include score behavior, metadata distributions, and anti-signals
  */
 
-import sql from "mssql";
-
 export class AIContextRepository {
-  constructor(mssqlClient, bookRepository) {
-    this.mssqlClient = mssqlClient;
+  constructor(databaseClient, bookRepository) {
+    this.databaseClient = databaseClient;
     this.bookRepository = bookRepository;
   }
 
@@ -30,8 +28,6 @@ export class AIContextRepository {
    * @returns {Promise<Object|null>} Profile object or null if not exists
    */
   async getReaderProfile() {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
       SELECT 
         id,
@@ -47,19 +43,22 @@ export class AIContextRepository {
       WHERE id = 1
     `;
 
-    const result = await pool.request().query(query);
+    const result = await this.databaseClient.query(query);
 
-    if (result.recordset.length === 0) {
+    if (result.rows.length === 0) {
       return null;
     }
 
-    const record = result.recordset[0];
+    const record = result.rows[0];
 
     return {
       id: record.id,
       version: record.version,
       schemaVersion: record.schema_version,
-      profileData: JSON.parse(record.profile_data),
+      profileData:
+        typeof record.profile_data === "string"
+          ? JSON.parse(record.profile_data)
+          : record.profile_data,
       semanticSummary: record.semantic_summary,
       lastUpdated: record.last_updated,
       lastRefreshReason: record.last_refresh_reason,
@@ -87,37 +86,29 @@ export class AIContextRepository {
     tokensUsed,
     importantEventPending = false,
   ) {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
-      MERGE ReaderProfiles AS target
-      USING (SELECT 1 AS id) AS source
-      ON target.id = source.id
-      WHEN MATCHED THEN
-        UPDATE SET
-          version = @version,
-          schema_version = @schemaVersion,
-          profile_data = @profileData,
-          semantic_summary = @semanticSummary,
-          last_updated = GETDATE(),
-          last_refresh_reason = @reason,
-          tokens_used = @tokensUsed,
-          important_event_pending = @importantEventPending
-      WHEN NOT MATCHED THEN
-        INSERT (id, version, schema_version, profile_data, semantic_summary, last_updated, last_refresh_reason, tokens_used, important_event_pending)
-        VALUES (1, @version, @schemaVersion, @profileData, @semanticSummary, GETDATE(), @reason, @tokensUsed, @importantEventPending);
+      INSERT INTO ReaderProfiles (id, version, schema_version, profile_data, semantic_summary, last_updated, last_refresh_reason, tokens_used, important_event_pending)
+      VALUES (1, @version, @schemaVersion, @profileData::jsonb, @semanticSummary, now(), @reason, @tokensUsed, @importantEventPending)
+      ON CONFLICT (id) DO UPDATE SET
+        version = EXCLUDED.version,
+        schema_version = EXCLUDED.schema_version,
+        profile_data = EXCLUDED.profile_data,
+        semantic_summary = EXCLUDED.semantic_summary,
+        last_updated = now(),
+        last_refresh_reason = EXCLUDED.last_refresh_reason,
+        tokens_used = EXCLUDED.tokens_used,
+        important_event_pending = EXCLUDED.important_event_pending
     `;
 
-    await pool
-      .request()
-      .input("version", sql.Int, version)
-      .input("schemaVersion", sql.Int, schemaVersion)
-      .input("profileData", sql.NVarChar(sql.MAX), JSON.stringify(profileData))
-      .input("semanticSummary", sql.NVarChar(sql.MAX), semanticSummary || null)
-      .input("reason", sql.NVarChar(100), reason)
-      .input("tokensUsed", sql.Int, tokensUsed || null)
-      .input("importantEventPending", sql.Bit, importantEventPending)
-      .query(query);
+    await this.databaseClient.query(query, {
+      version,
+      schemaVersion,
+      profileData: JSON.stringify(profileData),
+      semanticSummary: semanticSummary || null,
+      reason,
+      tokensUsed: tokensUsed || null,
+      importantEventPending,
+    });
   }
 
   /**
@@ -136,16 +127,14 @@ export class AIContextRepository {
    * @returns {Promise<boolean>} True when profile was marked, false when profile does not exist.
    */
   async markImportantEventPending() {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
       UPDATE ReaderProfiles
-      SET important_event_pending = 1
+      SET important_event_pending = true
       WHERE id = 1
     `;
 
-    const result = await pool.request().query(query);
-    return (result.rowsAffected?.[0] || 0) > 0;
+    const result = await this.databaseClient.query(query);
+    return result.rowCount > 0;
   }
 
   /**
@@ -255,26 +244,25 @@ export class AIContextRepository {
    * @returns {Promise<Array>} Top 5 authors with book counts and average scores
    */
   async _calculateTopAuthors() {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
-      SELECT TOP 5
+      SELECT 
         a.name,
         c.name as nationality,
-        COUNT(*) as bookCount,
-        AVG(CASE WHEN b.score IS NOT NULL THEN b.score ELSE NULL END) as avgScore
+        COUNT(*) as "bookCount",
+        AVG(CASE WHEN b.score IS NOT NULL THEN b.score ELSE NULL END) as "avgScore"
       FROM Books b
       INNER JOIN Authors a ON b.author_id = a.id
       LEFT JOIN Countries c ON a.nationality_id = c.id
       INNER JOIN BookStatuses bs ON b.status_id = bs.id
       WHERE bs.internal_code IN ('COMPLETED', 'READING', 'ABANDONED')
       GROUP BY a.name, c.name
-      ORDER BY bookCount DESC, avgScore DESC
+      ORDER BY "bookCount" DESC, "avgScore" DESC
+      LIMIT 5
     `;
 
-    const result = await pool.request().query(query);
+    const result = await this.databaseClient.query(query);
 
-    return result.recordset.map((record) => ({
+    return result.rows.map((record) => ({
       name: record.name,
       nationality: record.nationality || "Unknown",
       bookCount: record.bookCount,
@@ -288,23 +276,22 @@ export class AIContextRepository {
    * @returns {Promise<Array>} Top 3 countries with book counts
    */
   async _calculateTopCountries() {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
-      SELECT TOP 3
+      SELECT 
         c.name,
-        COUNT(*) as bookCount
+        COUNT(*) as "bookCount"
       FROM Books b
       INNER JOIN Authors a ON b.author_id = a.id
       INNER JOIN Countries c ON a.nationality_id = c.id
       WHERE c.name IS NOT NULL
       GROUP BY c.name
-      ORDER BY bookCount DESC
+      ORDER BY "bookCount" DESC
+      LIMIT 3
     `;
 
-    const result = await pool.request().query(query);
+    const result = await this.databaseClient.query(query);
 
-    return result.recordset.map((record) => ({
+    return result.rows.map((record) => ({
       name: record.name,
       bookCount: record.bookCount,
     }));
@@ -316,10 +303,8 @@ export class AIContextRepository {
    * @returns {Promise<Array>} Favorite books with title, author, and score
    */
   async _calculateFavoriteBooks() {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
-      SELECT TOP 15
+      SELECT 
         b.title,
         a.name as author,
         b.score
@@ -327,11 +312,12 @@ export class AIContextRepository {
       INNER JOIN Authors a ON b.author_id = a.id
       WHERE b.score >= 8
       ORDER BY b.score DESC, b.title ASC
+      LIMIT 15
     `;
 
-    const result = await pool.request().query(query);
+    const result = await this.databaseClient.query(query);
 
-    return result.recordset.map((record) => ({
+    return result.rows.map((record) => ({
       title: record.title,
       author: record.author,
       score:
@@ -347,10 +333,8 @@ export class AIContextRepository {
    * @returns {Promise<Array>} Abandoned books with title, author, and nationality
    */
   async _calculateAbandonedBooks() {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
-      SELECT TOP 15
+      SELECT 
         b.title,
         a.name as author,
         c.name as nationality
@@ -360,11 +344,12 @@ export class AIContextRepository {
       INNER JOIN BookStatuses bs ON b.status_id = bs.id
       WHERE bs.internal_code = 'ABANDONED'
       ORDER BY b.title ASC
+      LIMIT 15
     `;
 
-    const result = await pool.request().query(query);
+    const result = await this.databaseClient.query(query);
 
-    return result.recordset.map((record) => ({
+    return result.rows.map((record) => ({
       title: record.title,
       author: record.author,
       nationality: record.nationality || "Unknown",
@@ -377,10 +362,8 @@ export class AIContextRepository {
    * @returns {Promise<Array>} Low-rated books with title, author, and score
    */
   async _calculateLowRatedBooks() {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
-      SELECT TOP 15
+      SELECT 
         b.title,
         a.name as author,
         b.score
@@ -388,11 +371,12 @@ export class AIContextRepository {
       INNER JOIN Authors a ON b.author_id = a.id
       WHERE b.score IS NOT NULL AND b.score <= 4
       ORDER BY b.score ASC, b.title ASC
+      LIMIT 15
     `;
 
-    const result = await pool.request().query(query);
+    const result = await this.databaseClient.query(query);
 
-    return result.recordset.map((record) => ({
+    return result.rows.map((record) => ({
       title: record.title,
       author: record.author,
       score:
@@ -408,24 +392,23 @@ export class AIContextRepository {
    * @returns {Promise<Array>} Top genres with counts
    */
   async _calculateTopGenres() {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
-      SELECT TOP 5
+      SELECT 
         g.name,
-        COUNT(*) as count
+        COUNT(*) as "count"
       FROM Books b
       INNER JOIN BookStatuses bs ON b.status_id = bs.id
       INNER JOIN BookGenres bg ON b.id = bg.book_id
       INNER JOIN Genres g ON g.id = bg.genre_id
       WHERE bs.internal_code IN ('COMPLETED', 'READING', 'ABANDONED')
       GROUP BY g.name
-      ORDER BY count DESC, g.name ASC
+      ORDER BY "count" DESC, g.name ASC
+      LIMIT 5
     `;
 
-    const result = await pool.request().query(query);
+    const result = await this.databaseClient.query(query);
 
-    return result.recordset.map((record) => ({
+    return result.rows.map((record) => ({
       name: record.name,
       count: record.count,
     }));
@@ -437,23 +420,22 @@ export class AIContextRepository {
    * @returns {Promise<Array>} Top editorial types with counts
    */
   async _calculateTopBookTypes() {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
-      SELECT TOP 5
+      SELECT 
         bt.name,
-        COUNT(*) as count
+        COUNT(*) as "count"
       FROM Books b
       INNER JOIN BookStatuses bs ON b.status_id = bs.id
       INNER JOIN BookTypes bt ON b.book_type_id = bt.id
       WHERE bs.internal_code IN ('COMPLETED', 'READING', 'ABANDONED')
       GROUP BY bt.name
-      ORDER BY count DESC, bt.name ASC
+      ORDER BY "count" DESC, bt.name ASC
+      LIMIT 5
     `;
 
-    const result = await pool.request().query(query);
+    const result = await this.databaseClient.query(query);
 
-    return result.recordset.map((record) => ({
+    return result.rows.map((record) => ({
       name: record.name,
       count: record.count,
     }));
@@ -465,21 +447,19 @@ export class AIContextRepository {
    * @returns {Promise<Object>} Year stats with average and range
    */
   async _calculatePublicationYearDistribution() {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
       SELECT
-        AVG(CAST(b.publication_year AS FLOAT)) as avg,
-        MIN(b.publication_year) as min,
-        MAX(b.publication_year) as max
+        AVG(b.publication_year::double precision) as "avg",
+        MIN(b.publication_year) as "min",
+        MAX(b.publication_year) as "max"
       FROM Books b
       INNER JOIN BookStatuses bs ON b.status_id = bs.id
       WHERE bs.internal_code IN ('COMPLETED', 'READING', 'ABANDONED')
         AND b.publication_year IS NOT NULL
     `;
 
-    const result = await pool.request().query(query);
-    const record = result.recordset[0] || {};
+    const result = await this.databaseClient.query(query);
+    const record = result.rows[0] || {};
 
     return {
       average:
@@ -497,21 +477,19 @@ export class AIContextRepository {
    * @returns {Promise<Object>} Page stats with average and range
    */
   async _calculatePageCountDistribution() {
-    const pool = await this.mssqlClient.getConnection();
-
     const query = `
       SELECT
-        AVG(CAST(b.total_pages AS FLOAT)) as avg,
-        MIN(b.total_pages) as min,
-        MAX(b.total_pages) as max
+        AVG(b.total_pages::double precision) as "avg",
+        MIN(b.total_pages) as "min",
+        MAX(b.total_pages) as "max"
       FROM Books b
       INNER JOIN BookStatuses bs ON b.status_id = bs.id
       WHERE bs.internal_code IN ('COMPLETED', 'READING', 'ABANDONED')
         AND b.total_pages IS NOT NULL
     `;
 
-    const result = await pool.request().query(query);
-    const record = result.recordset[0] || {};
+    const result = await this.databaseClient.query(query);
+    const record = result.rows[0] || {};
 
     return {
       average:

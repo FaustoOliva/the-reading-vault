@@ -15,17 +15,16 @@
  * - Returns updated Book entity
  */
 
-import sql from "mssql";
 import { NotFoundError } from "../errors/index.js";
 
 export class ReviewBookService {
   constructor(
-    mssqlClient,
+    databaseClient,
     bookRepository,
     bookStatusHistoryRepository,
     getReaderProfileService,
   ) {
-    this.mssqlClient = mssqlClient;
+    this.databaseClient = databaseClient;
     this.bookRepository = bookRepository;
     this.bookStatusHistoryRepository = bookStatusHistoryRepository;
     this.getReaderProfileService = getReaderProfileService;
@@ -51,12 +50,7 @@ export class ReviewBookService {
     book.ensureCanBeReviewed(targetStatus, score);
 
     // Step 3: Update book and insert history within transaction
-    const pool = await this.mssqlClient.getConnection();
-    const transaction = new sql.Transaction(pool);
-
-    try {
-      await transaction.begin();
-
+    await this.databaseClient.withTransaction(async (transaction) => {
       // 3.1 Update book status and score
       await this.bookRepository.updateReview(
         bookId,
@@ -76,28 +70,21 @@ export class ReviewBookService {
         },
         transaction,
       );
+    });
 
-      await transaction.commit();
+    // Step 4: Return updated book
+    const updatedBook = await this.bookRepository.getById(bookId);
 
-      // Step 4: Return updated book
-      const updatedBook = await this.bookRepository.getById(bookId);
-
-      // Step 5: Mark important profile event (non-blocking)
-      if (this.getReaderProfileService) {
-        this.getReaderProfileService
-          .markImportantEventPending()
-          .catch((err) => {
-            console.warn(
-              "⚠️ Profile event mark failed (non-critical):",
-              err.message,
-            );
-          });
-      }
-
-      return updatedBook;
-    } catch (error) {
-      await transaction.rollback();
-      throw error;
+    // Step 5: Mark important profile event (non-blocking)
+    if (this.getReaderProfileService) {
+      this.getReaderProfileService.markImportantEventPending().catch((err) => {
+        console.warn(
+          "⚠️ Profile event mark failed (non-critical):",
+          err.message,
+        );
+      });
     }
+
+    return updatedBook;
   }
 }

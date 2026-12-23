@@ -222,4 +222,48 @@ describe("AnnualReadingSummary", () => {
     expect(months[3]).toEqual({ month: 4, pages_read: 0 });
     expect(months.every((month) => month.pages_read >= 0)).toBe(true);
   });
+
+  it("reports independent daily totals, zero-filled across a non-leap year", () => {
+    const summary = new AnnualReadingSummary({
+      year: 2026,
+      readingDays: 0,
+      cycles: [],
+      sessionPagesByDay: [
+        { date: "2026-01-01", pages_read: 30 },
+        { date: "2026-03-15", pages_read: 20 },
+        { date: "2026-03-15", pages_read: 15 },
+        { date: "2025-12-31", pages_read: 500 },
+        { date: "2026-02-30", pages_read: 40 },
+        { date: "not-a-date", pages_read: 10 },
+        { date: "2026-04-02", pages_read: -5 },
+      ],
+    });
+
+    const days = summary.dailyActivity;
+
+    expect(days).toHaveLength(365);
+    expect(days[0]).toEqual({ date: "2026-01-01", pages_read: 30 });
+    expect(days[1]).toEqual({ date: "2026-01-02", pages_read: 0 });
+    expect(days[73]).toEqual({ date: "2026-03-15", pages_read: 35 });
+    expect(days[91]).toEqual({ date: "2026-04-02", pages_read: 0 });
+    expect(days[364]).toEqual({ date: "2026-12-31", pages_read: 0 });
+    expect(days.every((day) => day.pages_read >= 0)).toBe(true);
+    // Daily activity never feeds finished-cycle effort.
+    expect(summary.pagesRead).toBe(0);
+  });
+
+  it("includes every day of a leap year and exposes daily_activity in JSON", () => {
+    const summary = new AnnualReadingSummary({
+      year: 2024,
+      readingDays: 0,
+      cycles: [],
+      sessionPagesByDay: [{ date: "2024-02-29", pages_read: 45 }],
+    });
+
+    const days = summary.dailyActivity;
+
+    expect(days).toHaveLength(366);
+    expect(days[59]).toEqual({ date: "2024-02-29", pages_read: 45 });
+    expect(summary.toJSON().daily_activity).toEqual(days);
+  });
 });

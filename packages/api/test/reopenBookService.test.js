@@ -16,32 +16,28 @@ import { Book } from "../models/Book.js";
 import { BookStatus } from "@reading-vault/common";
 import { NotFoundError, InvalidStateTransitionError } from "../errors/index.js";
 
-// Mock transaction
+// Mock database client with transaction support
 const mockTransaction = {
-  begin: vi.fn().mockResolvedValue(undefined),
-  commit: vi.fn().mockResolvedValue(undefined),
-  rollback: vi.fn().mockResolvedValue(undefined),
+  query: vi.fn(),
 };
 
-// Mock SQL module
-vi.mock("mssql", () => ({
-  default: {
-    Transaction: vi.fn(() => mockTransaction),
-  },
-}));
+const mockDatabaseClient = {
+  query: vi.fn(),
+  withTransaction: vi.fn(async (callback) => callback(mockTransaction)),
+};
 
 describe("ReopenBookService", () => {
   let service;
-  let mockMssqlClient;
   let mockBookRepository;
   let mockBookStatusHistoryRepository;
 
   beforeEach(() => {
     vi.clearAllMocks();
-
-    mockMssqlClient = {
-      getConnection: vi.fn().mockResolvedValue({}),
-    };
+    mockTransaction.query.mockResolvedValue({ rows: [], rowCount: 0 });
+    mockDatabaseClient.query.mockResolvedValue({ rows: [], rowCount: 0 });
+    mockDatabaseClient.withTransaction.mockImplementation(async (callback) =>
+      callback(mockTransaction),
+    );
 
     mockBookRepository = {
       getById: vi.fn(),
@@ -53,7 +49,7 @@ describe("ReopenBookService", () => {
     };
 
     service = new ReopenBookService(
-      mockMssqlClient,
+      mockDatabaseClient,
       mockBookRepository,
       mockBookStatusHistoryRepository,
     );
@@ -104,7 +100,7 @@ describe("ReopenBookService", () => {
         },
         mockTransaction,
       );
-      expect(mockTransaction.commit).toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -115,7 +111,7 @@ describe("ReopenBookService", () => {
 
       // Act & Assert
       await expect(service.execute(999)).rejects.toThrow(NotFoundError);
-      expect(mockTransaction.begin).not.toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).not.toHaveBeenCalled();
     });
 
     it("should throw InvalidStateTransitionError when book is not ABANDONED", async () => {
@@ -133,7 +129,7 @@ describe("ReopenBookService", () => {
       await expect(service.execute(1)).rejects.toThrow(
         InvalidStateTransitionError,
       );
-      expect(mockTransaction.begin).not.toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).not.toHaveBeenCalled();
     });
 
     it("should throw InvalidStateTransitionError when book is COMPLETED", async () => {
@@ -151,10 +147,10 @@ describe("ReopenBookService", () => {
       await expect(service.execute(1)).rejects.toThrow(
         InvalidStateTransitionError,
       );
-      expect(mockTransaction.begin).not.toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).not.toHaveBeenCalled();
     });
 
-    it("should rollback transaction on repository error", async () => {
+    it("should propagate repository error from transaction", async () => {
       // Arrange
       const abandonedBook = new Book({
         id: 1,
@@ -170,8 +166,7 @@ describe("ReopenBookService", () => {
 
       // Act & Assert
       await expect(service.execute(1)).rejects.toThrow("Database error");
-      expect(mockTransaction.rollback).toHaveBeenCalled();
-      expect(mockTransaction.commit).not.toHaveBeenCalled();
+      expect(mockDatabaseClient.withTransaction).toHaveBeenCalledTimes(1);
     });
   });
 });

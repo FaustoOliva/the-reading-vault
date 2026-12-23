@@ -26,6 +26,7 @@ import { BookDetailHero } from "@/components/ui/bookDetailHero";
 import { ReadingProgressCard } from "@/components/cards/readingProgressCard";
 import { ReadingCyclesHistoryCard } from "@/components/cards/readingCyclesHistoryCard";
 import { ReviewCard } from "@/components/cards/reviewCard";
+import { FinishCard } from "@/components/cards/finishCard";
 import { BookDetailsCard } from "@/components/cards/bookDetailsCard";
 import { ReviewBookModal } from "@/components/modals/reviewBookModal";
 import { EditBookModal } from "@/components/modals/editBookModal";
@@ -212,6 +213,11 @@ export default function BookDetailScreen() {
         {/* Review */}
         {shouldShowReview && (
           <ReviewCard score={book.score} comment={book.comment} />
+        )}
+
+        {/* Finish card (transparent cover window for a Story sticker) */}
+        {book.status === BookStatus.COMPLETED && (
+          <FinishCard book={book} cycles={reading_cycles ?? []} />
         )}
 
         {/* Reading Cycles (only useful when there is history) */}

@@ -15,17 +15,16 @@
  * - Returns ReadingSession entity
  */
 
-import sql from "mssql";
 import { NotFoundError, BadRequestError } from "../errors/index.js";
 
 export class LogReadingSessionService {
   constructor(
-    mssqlClient,
+    databaseClient,
     bookRepository,
     readingSessionRepository,
     bookStatusHistoryRepository,
   ) {
-    this.mssqlClient = mssqlClient;
+    this.databaseClient = databaseClient;
     this.bookRepository = bookRepository;
     this.readingSessionRepository = readingSessionRepository;
     this.bookStatusHistoryRepository = bookStatusHistoryRepository;
@@ -67,13 +66,8 @@ export class LogReadingSessionService {
     // Step 5: Calculate transition - Delegate to Book entity
     const transition = book.calculateTransition(currentPagesInCycle, pagesRead);
 
-    // Step 6: Begin transaction for writes only
-    const pool = await this.mssqlClient.getConnection();
-    const transaction = new sql.Transaction(pool);
-
-    try {
-      await transaction.begin();
-
+    // Step 6: Run writes inside a single transaction
+    return await this.databaseClient.withTransaction(async (transaction) => {
       // 6.1 Insert ReadingSession
       const session = await this.readingSessionRepository.create(
         {
@@ -106,12 +100,7 @@ export class LogReadingSessionService {
         );
       }
 
-      await transaction.commit();
-
       return session;
-    } catch (error) {
-      await transaction.rollback();
-      throw error;
-    }
+    });
   }
 }

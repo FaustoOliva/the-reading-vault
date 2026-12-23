@@ -19,7 +19,6 @@ import {
   Text,
   View,
 } from "react-native";
-import { useRouter } from "expo-router";
 import { useBooks } from "@/hooks/useBooks";
 import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 import { SearchBar } from "@/components/forms/searchBar";
@@ -27,7 +26,6 @@ import { CustomDropdown } from "@/components/forms/customDropdown";
 import { BookListItem } from "@/components/list/bookListItem";
 import { LoadMoreButton } from "@/components/list/loadMoreButton";
 import { SkeletonBookItem } from "@/components/list/skeletonBookItem";
-import { ActionButton } from "@/components/ui/actionButton";
 import { PageContainer, PageHeader } from "@/components/ui/pageLayout";
 import { Book, BookStatus, BooksFilter } from "@/types/book";
 import { BOOK_STATUS_LABELS } from "@/constants/bookStatus";
@@ -242,7 +240,6 @@ function LibrarySummary({
 }
 
 export default function BooksListScreen() {
-  const router = useRouter();
   const { isSplitLayout } = useResponsiveLayout();
   const [filters, setFilters] = useState<BooksFilter>({});
   const [page, setPage] = useState(1);
@@ -491,13 +488,6 @@ export default function BooksListScreen() {
       eyebrow="Library"
       title="Books"
       subtitle="Track progress, continue reading, and review your habits"
-      actions={
-        <ActionButton
-          label="Add book"
-          onPress={() => router.push("/(tabs)/create-book")}
-          accessibilityHint="Opens the add book form"
-        />
-      }
     />
   );
 

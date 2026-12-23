@@ -44,6 +44,16 @@ export interface MonthlyReadingActivity {
   pages_read: number;
 }
 
+/**
+ * Pages read per calendar day of the selected year.
+ * Scope: every session dated in the year, including books still in progress.
+ * Every day of the year is present, zero-filled when no session was logged.
+ */
+export interface DailyReadingActivity {
+  date: string;
+  pages_read: number;
+}
+
 export interface AnnualReadingSummary {
   year: number;
   available_years: number[];
@@ -54,6 +64,7 @@ export interface AnnualReadingSummary {
   cycles: AnnualCycleSummary[];
   highlights: AnnualReadingHighlights;
   monthly_activity: MonthlyReadingActivity[];
+  daily_activity: DailyReadingActivity[];
 }
 
 export const annualSummaryKeys = {

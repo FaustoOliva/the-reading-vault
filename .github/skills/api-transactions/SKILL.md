@@ -19,17 +19,23 @@ Applies when implementing services that mutate data or affect multiple tables.
 
 ## Core Rules
 
-**Ownership:** Services control transactions. Repositories receive them.
+**Ownership:** Services control transaction boundaries. Repositories receive the transaction object.
 
 **Services:**
 
-- Create, begin, commit, rollback transactions
-- Pass transaction to repositories
+- Use `databaseClient.withTransaction(async (transaction) => { ... })`
+- Pass the transaction to repositories
+- Return the result of the callback; errors propagate
 
 **Repositories:**
 
 - Receive transaction as parameter
 - NEVER create or manage transactions
+
+**Adapter (`DatabaseClient`):**
+
+- Owns the transaction lifecycle: `BEGIN`, `COMMIT`, `ROLLBACK`, client release
+- Rolls back automatically when the callback throws
 
 ---
 
@@ -49,21 +55,19 @@ Applies when implementing services that mutate data or affect multiple tables.
 
 ---
 
-## Pattern (mssql)
+## Pattern (PostgreSQL / DatabaseClient port)
 
 ### Complete Flow
 
 ```javascript
-import sql from "mssql";
-
 export class LogReadingSessionService {
   constructor(
-    mssqlClient,
+    databaseClient,
     bookRepository,
     sessionRepository,
     historyRepository,
   ) {
-    this.mssqlClient = mssqlClient;
+    this.databaseClient = databaseClient;
     this.bookRepository = bookRepository;
     this.sessionRepository = sessionRepository;
     this.historyRepository = historyRepository;
@@ -81,14 +85,8 @@ export class LogReadingSessionService {
     book.ensureCanAcceptSession();
     const transition = book.calculateTransition(currentPages, pagesRead);
 
-    // 3. Begin transaction for writes
-    const pool = await this.mssqlClient.getConnection();
-    const transaction = new sql.Transaction(pool);
-
-    try {
-      await transaction.begin();
-
-      // 4. Persist mutations
+    // 3. Run every write inside a single transaction
+    return await this.databaseClient.withTransaction(async (transaction) => {
       const session = await this.sessionRepository.create(data, transaction);
 
       if (transition.shouldTransition) {
@@ -96,12 +94,8 @@ export class LogReadingSessionService {
         await this.historyRepository.create(history, transaction);
       }
 
-      await transaction.commit();
-      return session;
-    } catch (error) {
-      await transaction.rollback();
-      throw error; // MUST re-throw
-    }
+      return session; // committed when the callback resolves
+    });
   }
 }
 ```
@@ -110,38 +104,40 @@ export class LogReadingSessionService {
 
 ## Lifecycle Steps
 
-### 1. Create + Begin
+### 1. Open the transaction
 
 ```javascript
-const pool = await this.mssqlClient.getConnection();
-const transaction = new sql.Transaction(pool);
-await transaction.begin();
+await this.databaseClient.withTransaction(async (transaction) => {
+  // ...
+});
 ```
 
 ### 2. Operations (Same Transaction)
 
 ```javascript
 await this.sessionRepository.create(data, transaction);
-await this.bookRepository.updateStatus(id, status, transaction);
+await this.bookRepository.updateStatus(id, status, cycle, transaction);
 await this.historyRepository.create(history, transaction);
 ```
 
-**Rule:** Pass same transaction instance to all repository calls.
+**Rule:** Pass same `transaction` instance to all repository calls inside the callback.
 
 ### 3. Commit
 
-```javascript
-await transaction.commit();
-```
-
-**Rule:** Commit only after ALL operations succeed.
+Happens automatically when the callback resolves. Do not call commit manually.
 
 ### 4. Rollback (Error)
 
+Happens automatically when the callback throws. The error is re-thrown to the caller.
+
 ```javascript
-catch (error) {
-  await transaction.rollback();
-  throw error; // Re-throw required
+try {
+  await this.databaseClient.withTransaction(async (transaction) => {
+    await this.repository.create(data, transaction);
+  });
+} catch (error) {
+  // Transaction was already rolled back by the adapter
+  throw error; // MUST re-throw
 }
 ```
 
@@ -152,42 +148,40 @@ catch (error) {
 ### Rollback Pattern
 
 ```javascript
-// CORRECT
-try {
-  await transaction.begin();
-  // operations
-  await transaction.commit();
-} catch (error) {
-  await transaction.rollback();
-  throw error;
-}
+// CORRECT: let the error escape the callback
+await this.databaseClient.withTransaction(async (transaction) => {
+  await this.repository.create(data, transaction);
+  await this.otherRepository.update(id, transaction);
+});
 
-// WRONG: Silent catch
-catch (error) {
-  await transaction.rollback();
-  // Missing throw!
-}
-
-// WRONG: Return error
-catch (error) {
-  await transaction.rollback();
-  return { error: error.message }; // NO! Throw instead
-}
+// WRONG: silent catch inside the callback
+await this.databaseClient.withTransaction(async (transaction) => {
+  try {
+    await this.repository.create(data, transaction);
+  } catch (error) {
+    // Swallowed error: the transaction COMMITS with partial work!
+  }
+});
 ```
 
 ### Error Translation
 
-```javascript
-catch (error) {
-  await transaction.rollback();
+Translate outside the callback (or after the rejection), not inside the repository:
 
-  if (error.code === 'ER_DUP_ENTRY') {
+```javascript
+try {
+  await this.databaseClient.withTransaction(async (transaction) => {
+    await this.repository.create(data, transaction);
+  });
+} catch (error) {
+  if (error.code === "23505") {
     throw new ConflictError("Duplicate entry");
   }
-
   throw error;
 }
 ```
+
+`23505` = PostgreSQL unique violation.
 
 ---
 
@@ -205,10 +199,10 @@ export class GetBooksService {
 
 // WRONG: Transaction for reads
 async execute(filters) {
-  const transaction = new sql.Transaction(pool);
-  await transaction.begin();
-  const books = await this.bookRepository.getAll(filters);
-  await transaction.commit(); // Unnecessary
+  await this.databaseClient.withTransaction(async (transaction) => {
+    const books = await this.bookRepository.getAll(filters);
+    return books; // Unnecessary transaction for a read
+  });
 }
 ```
 
@@ -217,17 +211,17 @@ async execute(filters) {
 ## Conditional Writes
 
 ```javascript
-await transaction.begin();
+await this.databaseClient.withTransaction(async (transaction) => {
+  const session = await this.sessionRepository.create(data, transaction);
 
-const session = await this.sessionRepository.create(data, transaction);
+  // Only write if business logic requires
+  if (transition.shouldTransition) {
+    await this.bookRepository.updateStatus(id, status, cycle, transaction);
+    await this.historyRepository.create(history, transaction);
+  }
 
-// Only write if business logic requires
-if (transition.shouldTransition) {
-  await this.bookRepository.updateStatus(id, status, transaction);
-  await this.historyRepository.create(history, transaction);
-}
-
-await transaction.commit(); // All or nothing
+  return session; // All or nothing
+});
 ```
 
 ---
@@ -238,7 +232,7 @@ await transaction.commit(); // All or nothing
 
 ```javascript
 await this.sessionRepository.create(data, transaction);
-await this.bookRepository.update(id, status, transaction);
+await this.bookRepository.updateStatus(id, status, cycle, transaction);
 await this.historyRepository.create(history, transaction);
 ```
 
@@ -259,15 +253,15 @@ const [book, sessions] = await Promise.all([
 
 ```javascript
 // CORRECT: Fast transaction
-await transaction.begin();
-await this.repository.create(data, transaction);
-await transaction.commit();
+await this.databaseClient.withTransaction(async (transaction) => {
+  return this.repository.create(data, transaction);
+});
 
 // WRONG: External calls inside transaction
-await transaction.begin();
-await this.externalAPI.fetch(); // NO! Do this before or after
-await this.repository.create(data, transaction);
-await transaction.commit();
+await this.databaseClient.withTransaction(async (transaction) => {
+  await this.externalAPI.fetch(); // NO! Do this before or after
+  return this.repository.create(data, transaction);
+});
 ```
 
 **Pattern:** Execute slow operations BEFORE or AFTER transaction.
@@ -277,42 +271,39 @@ await transaction.commit();
 ```javascript
 // CORRECT
 const book = await this.bookRepository.getById(id);
-await transaction.begin();
-await this.bookRepository.update(book, transaction);
-await transaction.commit();
+await this.databaseClient.withTransaction(async (transaction) => {
+  await this.bookRepository.updateMetadata(book.id, data, transaction);
+});
 
 // WRONG: Long computation holding locks
-await transaction.begin();
-const book = await this.bookRepository.getById(id);
-await this.slowCalculation(); // Holds locks
-await this.bookRepository.update(book, transaction);
-await transaction.commit();
+await this.databaseClient.withTransaction(async (transaction) => {
+  const book = await this.bookRepository.getById(id);
+  await this.slowCalculation(); // Holds locks
+  await this.bookRepository.updateMetadata(book.id, data, transaction);
+});
 ```
 
 ---
 
 ## Nested Transactions
 
-**Rule:** SQL Server does NOT support true nested transactions.
+**Rule:** The adapter uses a single `BEGIN`/`COMMIT` per callback. Do not open a
+`withTransaction` inside another `withTransaction` — PostgreSQL has no true nested
+transactions, and a second connection would not see the first transaction's writes.
 
 **Pattern:** One transaction per service execution.
 
 ```javascript
-// WRONG: Nested transactions fail
-async execute(data) {
-  const tx1 = new sql.Transaction(pool);
-  await tx1.begin();
-  await this.subService.execute(data); // Creates tx2 - fails
-}
+// WRONG: nested transaction
+await this.databaseClient.withTransaction(async (transaction) => {
+  await this.subService.execute(data); // Opens a second transaction
+});
 
-// CORRECT: Single transaction
-async execute(data) {
-  const transaction = new sql.Transaction(pool);
-  await transaction.begin();
+// CORRECT: single transaction composed from repositories
+await this.databaseClient.withTransaction(async (transaction) => {
   await this.repository1.create(data, transaction);
   await this.repository2.update(id, data, transaction);
-  await transaction.commit();
-}
+});
 ```
 
 ---
@@ -320,25 +311,39 @@ async execute(data) {
 ## Testing
 
 ```javascript
-// Mock transaction
-function createMockTransaction() {
-  return {
-    begin: vi.fn().mockResolvedValue(),
-    commit: vi.fn().mockResolvedValue(),
-    rollback: vi.fn().mockResolvedValue(),
+// Mock database client with transaction + rollback semantics
+function createMockDatabaseClient() {
+  const state = { commits: 0, rollbacks: 0 };
+  const transaction = {
+    query: vi.fn().mockResolvedValue({ rows: [], rowCount: 0 }),
   };
+
+  const databaseClient = {
+    query: vi.fn().mockResolvedValue({ rows: [], rowCount: 0 }),
+    withTransaction: vi.fn(async (callback) => {
+      try {
+        const result = await callback(transaction);
+        state.commits += 1;
+        return result;
+      } catch (error) {
+        state.rollbacks += 1;
+        throw error;
+      }
+    }),
+  };
+
+  return { databaseClient, transaction, state };
 }
 
 // Test rollback on error
-test("rollback on error", async () => {
-  const mockTx = createMockTransaction();
+test("rolls back on error", async () => {
+  const { databaseClient, state } = createMockDatabaseClient();
   mockRepository.create.mockRejectedValue(new Error("DB Error"));
 
-  await expect(service.execute(data)).rejects.toThrow();
+  await expect(service.execute(data)).rejects.toThrow("DB Error");
 
-  expect(mockTx.begin).toHaveBeenCalled();
-  expect(mockTx.rollback).toHaveBeenCalled();
-  expect(mockTx.commit).not.toHaveBeenCalled();
+  expect(state.commits).toBe(0);
+  expect(state.rollbacks).toBe(1);
 });
 ```
 
@@ -347,26 +352,14 @@ test("rollback on error", async () => {
 ## Prohibited
 
 - Creating transactions in repositories
-- Committing/rolling back in repositories
+- Importing `mssql` or `pg` in a service
+- Calling `BEGIN` / `COMMIT` / `ROLLBACK` manually in services
 - Silent error catching (must re-throw)
 - Returning error objects instead of throwing
 - Nested transactions
 - Multiple transactions per service
 - Long-running operations in transaction
-- Transaction without try/catch
-- Forgetting rollback on error
-- Transaction helper abstractions (keep explicit)
-
----
-
-## Why Explicit Pattern
-
-**No helper abstractions.** Keep transaction lifecycle visible:
-
-1. Clarity - lifecycle is explicit in code
-2. Control - fine-grained begin/commit/rollback
-3. Debugging - easy to trace boundaries
-4. Simplicity - no magic, no hidden behavior
+- Swallowing errors inside the transaction callback
 
 ---
 

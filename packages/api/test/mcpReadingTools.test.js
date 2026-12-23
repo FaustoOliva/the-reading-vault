@@ -19,6 +19,7 @@ describe("registerReadingTools", () => {
   let getBookByIdService;
   let createBookService;
   let logReadingSessionService;
+  let updateBookService;
 
   beforeEach(() => {
     server = createFakeServer();
@@ -27,12 +28,14 @@ describe("registerReadingTools", () => {
     getBookByIdService = { execute: vi.fn() };
     createBookService = { execute: vi.fn() };
     logReadingSessionService = { execute: vi.fn() };
+    updateBookService = { execute: vi.fn() };
 
     registerReadingTools(server, {
       getBooksService,
       getBookByIdService,
       createBookService,
       logReadingSessionService,
+      updateBookService,
     });
   });
 
@@ -42,6 +45,7 @@ describe("registerReadingTools", () => {
       "get_book_reading_progress",
       "log_reading_session",
       "search_books",
+      "update_book_total_pages",
     ]);
   });
 
@@ -182,5 +186,68 @@ describe("registerReadingTools", () => {
 
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain("Book");
+  });
+
+  it("updates only the total page count through UpdateBookService", async () => {
+    updateBookService.execute.mockResolvedValue({
+      id: 1082,
+      title: "El ojo de Goliat",
+      totalPages: 162,
+      status: "READING",
+    });
+
+    const result = await server.tools
+      .get("update_book_total_pages")
+      .handler({ bookId: 1082, totalPages: 162 });
+
+    expect(updateBookService.execute).toHaveBeenCalledWith(1082, {
+      totalPages: 162,
+    });
+    expect(JSON.parse(result.content[0].text)).toEqual({
+      book: {
+        id: 1082,
+        title: "El ojo de Goliat",
+        totalPages: 162,
+        status: "READING",
+      },
+    });
+  });
+
+  it("reports total-page update application errors as tool errors", async () => {
+    updateBookService.execute.mockRejectedValue(new NotFoundError("Book", 999));
+
+    const result = await server.tools
+      .get("update_book_total_pages")
+      .handler({ bookId: 999, totalPages: 162 });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("Book");
+  });
+
+  it("requires a positive integer totalPages and rejects unknown fields", () => {
+    const { inputSchema } = server.tools.get("update_book_total_pages").config;
+
+    expect(
+      inputSchema.safeParse({ bookId: 1082, totalPages: 162 }).success,
+    ).toBe(true);
+    expect(inputSchema.safeParse({ bookId: 1082, totalPages: 0 }).success).toBe(
+      false,
+    );
+    expect(
+      inputSchema.safeParse({ bookId: 1082, totalPages: -1 }).success,
+    ).toBe(false);
+    expect(
+      inputSchema.safeParse({ bookId: 1082, totalPages: 162.5 }).success,
+    ).toBe(false);
+    expect(inputSchema.safeParse({ bookId: 0, totalPages: 162 }).success).toBe(
+      false,
+    );
+    expect(
+      inputSchema.safeParse({
+        bookId: 1082,
+        totalPages: 162,
+        status: "READING",
+      }).success,
+    ).toBe(false);
   });
 });

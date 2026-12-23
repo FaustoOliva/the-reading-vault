@@ -11,3 +11,4 @@ endpoints.md
 docs/
 
 .atl
+packages/api/scripts/etl/out/

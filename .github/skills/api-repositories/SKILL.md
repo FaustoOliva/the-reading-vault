@@ -62,6 +62,21 @@ infraestructure/
 
 ---
 
+## Database Client Contract
+
+Persistence goes through the `DatabaseClient` port (PostgreSQL adapter in
+`infraestructure/database/postgresClient.js`):
+
+- `databaseClient.query(sql, params)` → `{ rows, rowCount }`
+- `tx.query(sql, params)` → same shape, inside a transaction callback
+- SQL uses named `@param` placeholders; the adapter compiles them to `$n`.
+- Params are a plain object `{ name: value }`. There are no type objects (`sql.Int`, etc.).
+- Result rows are keyed by SQL column names. PostgreSQL folds unquoted identifiers to
+  lowercase, so **quote every camelCase alias**: `AS "bookCount"`.
+- `COUNT(*)`/`SUM(int)`/`numeric` come back as JS numbers via type parsers.
+
+---
+
 ## Repository Pattern (Current Implementation)
 
 ### Constructor
@@ -70,8 +85,8 @@ infraestructure/
 
 ```javascript
 export class BookRepository {
-  constructor(mssqlClient) {
-    this.mssqlClient = mssqlClient;
+  constructor(databaseClient) {
+    this.databaseClient = databaseClient;
   }
 }
 ```
@@ -83,23 +98,22 @@ export class BookRepository {
 ```javascript
 // ✅ Read operation - always outside transaction
 async getById(bookId) {
-  const pool = await this.mssqlClient.getConnection();
-  const result = await pool.request()
-    .input("bookId", sql.Int, bookId)
-    .query("SELECT * FROM Books WHERE id = @bookId");
+  const result = await this.databaseClient.query(
+    "SELECT * FROM Books WHERE id = @bookId",
+    { bookId },
+  );
 
-  if (result.recordset.length === 0) return null;
-  return Book.fromDatabase(result.recordset[0]);
+  if (result.rows.length === 0) return null;
+  return Book.fromDatabase(result.rows[0]);
 }
 
 async getTotalPagesInCycle(bookId, cycle) {
-  const pool = await this.mssqlClient.getConnection();
-  const result = await pool.request()
-    .input("bookId", sql.Int, bookId)
-    .input("cycle", sql.Int, cycle)
-    .query("SELECT ISNULL(SUM(pages_read), 0) as total FROM ReadingSessions WHERE book_id = @bookId AND reading_cycle = @cycle");
+  const result = await this.databaseClient.query(
+    "SELECT COALESCE(SUM(pages_read), 0) as total FROM ReadingSessions WHERE book_id = @bookId AND reading_cycle = @cycle",
+    { bookId, cycle },
+  );
 
-  return result.recordset[0].total;
+  return result.rows[0].total;
 }
 ```
 
@@ -108,24 +122,29 @@ async getTotalPagesInCycle(bookId, cycle) {
 ```javascript
 // ✅ Write operations always require transaction
 async create(data, transaction) {
-  const request = new sql.Request(transaction);
-  const result = await request
-    .input("title", sql.NVarChar, data.title)
-    .query("INSERT INTO Books (...) OUTPUT INSERTED.* VALUES (...)");
+  const result = await transaction.query(
+    `INSERT INTO Books (title, author_id, status_id)
+     VALUES (@title, @authorId, @statusId)
+     RETURNING *`,
+    { title: data.title, authorId: data.authorId, statusId: data.statusId },
+  );
 
-  return Book.fromDatabase(result.recordset[0]);
+  return Book.fromDatabase(result.rows[0]);
 }
 
 async updateStatus(bookId, newStatus, currentCycle, transaction) {
-  await transaction.request()
-    .input("bookId", sql.Int, bookId)
-    .input("newStatus", sql.NVarChar, newStatus)
-    .input("cycle", sql.Int, currentCycle)
-    .query("UPDATE Books SET status_id = ..., current_reading_cycle = @cycle WHERE id = @bookId");
+  await transaction.query(
+    `UPDATE Books
+     SET status_id = (SELECT id FROM BookStatuses WHERE internal_code = @newStatus),
+         current_reading_cycle = @cycle
+     WHERE id = @bookId`,
+    { bookId, newStatus, cycle: currentCycle },
+  );
 }
 ```
 
-**Rule:** Repositories NEVER manage transactions. Services create/commit/rollback.
+**Rule:** Repositories NEVER manage transactions. Services open them with
+`databaseClient.withTransaction(async (transaction) => { ... })`.
 
 ---
 
@@ -136,21 +155,19 @@ async updateStatus(bookId, newStatus, currentCycle, transaction) {
 ```javascript
 // ✅ CORRECT: Return domain entity
 async getById(bookId) {
-  const result = await pool.request()
-    .input("bookId", sql.Int, bookId)
-    .query(query);
+  const result = await this.databaseClient.query(query, { bookId });
 
-  if (result.recordset.length === 0) {
+  if (result.rows.length === 0) {
     return null;
   }
 
-  return Book.fromDatabase(result.recordset[0]);
+  return Book.fromDatabase(result.rows[0]);
 }
 
 // ❌ WRONG: Return raw DB record
 async getById(bookId) {
-  const result = await pool.request().query(query);
-  return result.recordset[0]; // NO! Must return domain entity
+  const result = await this.databaseClient.query(query, { bookId });
+  return result.rows[0]; // NO! Must return domain entity
 }
 ```
 
@@ -160,7 +177,9 @@ async getById(bookId) {
 
 ### Simple Queries
 
-**Rule:** Use inline SQL for simple queries.
+**Rule:** Use inline SQL for simple queries. PostgreSQL dialect: `LIMIT n`,
+`RETURNING *`, `LEFT JOIN LATERAL (...) ON true`, `ILIKE` for case-insensitive
+search, `now()` for current timestamp.
 
 ```javascript
 async getById(bookId) {
@@ -171,9 +190,7 @@ async getById(bookId) {
     WHERE b.id = @bookId
   `;
 
-  const result = await pool.request()
-    .input("bookId", sql.Int, bookId)
-    .query(query);
+  const result = await this.databaseClient.query(query, { bookId });
 }
 ```
 
@@ -197,11 +214,15 @@ async getAll(filters = {}, pagination = { page: 1, limit: 10 }) {
   queryBuilder.paginate(pagination.page, pagination.limit);
 
   const selectQuery = queryBuilder.buildSelectQuery();
-  const selectRequest = pool.request();
-  queryBuilder.applyParameters(selectRequest);
+  const countQuery = queryBuilder.buildCountQuery();
+  const params = queryBuilder.getParams();
 
-  const dataResult = await selectRequest.query(selectQuery);
-  return dataResult.recordset.map(record => Book.fromDatabase(record));
+  const [dataResult, countResult] = await Promise.all([
+    this.databaseClient.query(selectQuery, params),
+    this.databaseClient.query(countQuery, params),
+  ]);
+
+  return dataResult.rows.map((record) => Book.fromDatabase(record));
 }
 ```
 
@@ -214,20 +235,20 @@ async getAll(filters = {}, pagination = { page: 1, limit: 10 }) {
 ```javascript
 // ✅ CORRECT: Don't catch DB errors in repository
 async create(data, transaction) {
-  const result = await transaction.request()
-    .input("title", sql.NVarChar, data.title)
-    .query(query);
+  const result = await transaction.query(query, {
+    title: data.title,
+  });
   // Database errors (UNIQUE constraint, FK violation) propagate naturally
-  return Book.fromDatabase(result.recordset[0]);
+  return Book.fromDatabase(result.rows[0]);
 }
 
 // ❌ WRONG: Catching and translating in repository
 async create(data, transaction) {
   try {
-    const result = await transaction.request().query(query);
-    return Book.fromDatabase(result.recordset[0]);
+    const result = await transaction.query(query, { title: data.title });
+    return Book.fromDatabase(result.rows[0]);
   } catch (error) {
-    if (error.code === 'ER_DUP_ENTRY') {
+    if (error.code === "23505") {
       throw new ConflictError("Duplicate"); // NO! Service handles this
     }
   }
@@ -245,9 +266,10 @@ async create(data, transaction) {
 ```javascript
 // ✅ CORRECT: Parallel queries
 async getAll(filters, pagination) {
+  const params = queryBuilder.getParams();
   const [dataResult, countResult] = await Promise.all([
-    selectRequest.query(selectQuery),
-    countRequest.query(countQuery)
+    this.databaseClient.query(selectQuery, params),
+    this.databaseClient.query(countQuery, params),
   ]);
   // ...
 }
@@ -299,7 +321,8 @@ async getAll(filters, pagination) {
 ❌ Returning raw database records  
 ❌ Using global database connection  
 ❌ Mixing sync and async code  
-❌ Logging (except critical DB errors)
+❌ Logging (except critical DB errors)  
+❌ Importing `mssql` or `pg` directly in a repository (use the `DatabaseClient` port)
 
 ---
 

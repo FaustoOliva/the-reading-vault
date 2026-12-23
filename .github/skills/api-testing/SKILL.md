@@ -50,13 +50,13 @@ When a service uses transactions (mutates 2+ tables), create a dedicated integra
    - Error code: `ETIMEOUT`
 
 2. **Deadlock Detection**
-   - SQL Server deadlock error (1205)
+   - PostgreSQL deadlock error (`40P01`)
    - Verify rollback on deadlock
    - Test all transaction steps (not just first)
 
 3. **Lock Timeout**
    - Resource locked by another transaction
-   - Error code: `EREQUEST` with number 1222
+   - Error code: `55P03` (lock_not_available)
 
 4. **Rollback Guarantees**
    - Any error triggers rollback
@@ -67,45 +67,58 @@ When a service uses transactions (mutates 2+ tables), create a dedicated integra
    - Concurrent modifications to same resource
    - One succeeds, one fails pattern
 
-**Pattern:**
+**Pattern:** mock the `DatabaseClient` port (never `mssql`/`pg`) with a fake
+`withTransaction` that implements rollback on throw.
 
 ```javascript
+const createTransactionalClient = () => {
+  const state = { commits: 0, rollbacks: 0 };
+  const transaction = {
+    query: vi.fn().mockResolvedValue({ rows: [], rowCount: 0 }),
+  };
+
+  const client = {
+    query: vi.fn().mockResolvedValue({ rows: [], rowCount: 0 }),
+    withTransaction: vi.fn(async (callback) => {
+      try {
+        const result = await callback(transaction);
+        state.commits += 1;
+        return result;
+      } catch (error) {
+        state.rollbacks += 1;
+        throw error;
+      }
+    }),
+  };
+
+  return { client, transaction, state };
+};
+
 describe("Transaction Integration Tests", () => {
   it("should rollback transaction when operation times out", async () => {
     // Arrange
-    const mockTransaction = {
-      begin: vi.fn().mockResolvedValue(undefined),
-      commit: vi.fn().mockResolvedValue(undefined),
-      rollback: vi.fn().mockResolvedValue(undefined),
-    };
-
-    const originalTransaction = sql.Transaction;
-    sql.Transaction = vi.fn(() => mockTransaction);
+    const { client, state } = createTransactionalClient();
 
     // Simulate timeout error
     const timeoutError = new Error("Timeout");
-    timeoutError.code = "ETIMEOUT";
+    timeoutError.code = "57014";
     mockRepository.create.mockRejectedValue(timeoutError);
 
     // Act & Assert
     await expect(service.execute(input)).rejects.toThrow(timeoutError);
 
     // Verify transaction lifecycle
-    expect(mockTransaction.begin).toHaveBeenCalledTimes(1);
-    expect(mockTransaction.rollback).toHaveBeenCalledTimes(1);
-    expect(mockTransaction.commit).not.toHaveBeenCalled();
-
-    // Restore
-    sql.Transaction = originalTransaction;
+    expect(state.rollbacks).toBe(1);
+    expect(state.commits).toBe(0);
   });
 });
 ```
 
 **Key assertions:**
 
-- `begin()` called exactly once
-- `rollback()` called on error
-- `commit()` never called on error
+- `withTransaction` called once
+- rollback path taken on error (no commit)
+- commit path taken on success
 - Original error re-thrown
 
 **Reference:** See `test/transactionIntegration.test.js` for complete examples.

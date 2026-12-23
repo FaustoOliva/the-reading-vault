@@ -13,8 +13,8 @@
  */
 
 export class BookTypesRepository {
-  constructor(mssqlClient) {
-    this.mssqlClient = mssqlClient;
+  constructor(databaseClient) {
+    this.databaseClient = databaseClient;
   }
 
   /**
@@ -22,13 +22,11 @@ export class BookTypesRepository {
    * @returns {Promise<Array<{id: number, name: string}>>}
    */
   async getAll() {
-    const pool = await this.mssqlClient.getConnection();
+    const result = await this.databaseClient.query(
+      "SELECT id, name FROM BookTypes ORDER BY name ASC",
+    );
 
-    const result = await pool
-      .request()
-      .query("SELECT id, name FROM BookTypes ORDER BY name ASC");
-
-    return result.recordset.map((record) => ({
+    return result.rows.map((record) => ({
       id: record.id,
       name: record.name,
     }));
