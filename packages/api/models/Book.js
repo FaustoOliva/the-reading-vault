@@ -202,12 +202,60 @@ export class Book {
   }
 
   /**
+   * Calculate status transition when an existing session's pages are edited.
+   * Reuses the auto-completion boundary in both directions:
+   * - READING reaching total_pages -> PENDING_SCORE
+   * - PENDING_SCORE dropping below total_pages -> READING, but only when the
+   *   pre-edit cycle total was at/over total_pages (auto-completion boundary).
+   *   A manually requested review (pre-edit total already below total_pages)
+   *   stays PENDING_SCORE and only transitions via review.
+   * Finalized/reviewed statuses are never changed by an edit.
+   *
+   * @param {number} totalPagesBeforeEdit - Cycle total before applying the edit
+   * @param {number} totalPagesAfterSession - Cycle total after applying the edit
+   * @returns {Object} { oldStatus, newStatus, newCycle, shouldTransition }
+   */
+  calculateSessionEditTransition(totalPagesBeforeEdit, totalPagesAfterSession) {
+    let newStatus = this.status;
+    const hasTotalPages =
+      this.totalPages !== null && this.totalPages !== undefined;
+
+    if (
+      this.status === BookStatus.READING &&
+      hasTotalPages &&
+      totalPagesAfterSession >= this.totalPages
+    ) {
+      newStatus = BookStatus.PENDING_SCORE;
+    }
+
+    if (
+      this.status === BookStatus.PENDING_SCORE &&
+      hasTotalPages &&
+      totalPagesBeforeEdit >= this.totalPages &&
+      totalPagesAfterSession < this.totalPages
+    ) {
+      newStatus = BookStatus.READING;
+    }
+
+    return {
+      oldStatus: this.status,
+      newStatus,
+      newCycle: this.currentReadingCycle,
+      shouldTransition: this.status !== newStatus,
+    };
+  }
+
+  /**
    * Validate that pages_read doesn't exceed remaining pages
    * @param {number} currentPagesInCycle - Pages already read in current cycle
    * @param {number} pagesRead - Pages to be logged
    * @returns {boolean}
    */
   canAcceptPages(currentPagesInCycle, pagesRead) {
+    if (this.totalPages === null || this.totalPages === undefined) {
+      return true;
+    }
+
     return currentPagesInCycle + pagesRead <= this.totalPages;
   }
 
