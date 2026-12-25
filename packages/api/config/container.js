@@ -29,6 +29,8 @@ import { GetBookByIdService } from "../services/getBookByIdService.js";
 import { CreateBookService } from "../services/createBookService.js";
 import { LogReadingSessionService } from "../services/logReadingSessionService.js";
 import { GetRecentReadingSessionService } from "../services/getRecentReadingSessionService.js";
+import { UpdateReadingSessionService } from "../services/updateReadingSessionService.js";
+import { GetBookReadingSessionsService } from "../services/getBookReadingSessionsService.js";
 import { UpdateBookService } from "../services/updateBookService.js";
 import { ReviewBookService } from "../services/reviewBookService.js";
 import { ReopenBookService } from "../services/reopenBookService.js";
@@ -146,6 +148,16 @@ export class DIContainer {
     const getRecentReadingSessionService = new GetRecentReadingSessionService(
       readingSessionRepository,
     );
+    const updateReadingSessionService = new UpdateReadingSessionService(
+      databaseClient,
+      bookRepository,
+      readingSessionRepository,
+      bookStatusHistoryRepository,
+    );
+    const getBookReadingSessionsService = new GetBookReadingSessionsService(
+      bookRepository,
+      readingSessionRepository,
+    );
     const updateBookService = new UpdateBookService(
       databaseClient,
       bookRepository,
@@ -222,6 +234,14 @@ export class DIContainer {
       "getRecentReadingSessionService",
       getRecentReadingSessionService,
     );
+    this.instances.set(
+      "updateReadingSessionService",
+      updateReadingSessionService,
+    );
+    this.instances.set(
+      "getBookReadingSessionsService",
+      getBookReadingSessionsService,
+    );
     this.instances.set("updateBookService", updateBookService);
     this.instances.set("reviewBookService", reviewBookService);
     this.instances.set("reopenBookService", reopenBookService);
@@ -272,6 +292,9 @@ export class DIContainer {
     const getRecentReadingSessionService = this.instances.get(
       "getRecentReadingSessionService",
     );
+    const updateReadingSessionService = this.instances.get(
+      "updateReadingSessionService",
+    );
     const getAuthorsService = this.instances.get("getAuthorsService");
     const getCountriesService = this.instances.get("getCountriesService");
     const getBookTypesService = this.instances.get("getBookTypesService");
@@ -319,6 +342,7 @@ export class DIContainer {
       new ReadingSessionsController(
         logReadingSessionService,
         getRecentReadingSessionService,
+        updateReadingSessionService,
       ),
     );
     this.instances.set(

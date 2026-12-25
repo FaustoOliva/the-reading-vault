@@ -19,6 +19,8 @@ describe("registerReadingTools", () => {
   let getBookByIdService;
   let createBookService;
   let logReadingSessionService;
+  let updateReadingSessionService;
+  let getBookReadingSessionsService;
   let updateBookService;
 
   beforeEach(() => {
@@ -28,6 +30,8 @@ describe("registerReadingTools", () => {
     getBookByIdService = { execute: vi.fn() };
     createBookService = { execute: vi.fn() };
     logReadingSessionService = { execute: vi.fn() };
+    updateReadingSessionService = { execute: vi.fn() };
+    getBookReadingSessionsService = { execute: vi.fn() };
     updateBookService = { execute: vi.fn() };
 
     registerReadingTools(server, {
@@ -35,6 +39,8 @@ describe("registerReadingTools", () => {
       getBookByIdService,
       createBookService,
       logReadingSessionService,
+      updateReadingSessionService,
+      getBookReadingSessionsService,
       updateBookService,
     });
   });
@@ -43,9 +49,11 @@ describe("registerReadingTools", () => {
     expect(Array.from(server.tools.keys()).sort()).toEqual([
       "create_book",
       "get_book_reading_progress",
+      "list_book_reading_sessions",
       "log_reading_session",
       "search_books",
       "update_book_total_pages",
+      "update_reading_session",
     ]);
   });
 
@@ -222,6 +230,111 @@ describe("registerReadingTools", () => {
 
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain("Book");
+  });
+
+  it("lists book reading sessions through GetBookReadingSessionsService", async () => {
+    getBookReadingSessionsService.execute.mockResolvedValue([
+      {
+        id: 31,
+        bookId: 4,
+        readingCycle: 1,
+        pagesRead: 20,
+        occurredAt: "2026-04-01T18:30:00.000Z",
+      },
+    ]);
+
+    const result = await server.tools
+      .get("list_book_reading_sessions")
+      .handler({ bookId: 4 });
+
+    expect(getBookReadingSessionsService.execute).toHaveBeenCalledWith(4);
+    expect(JSON.parse(result.content[0].text)).toEqual({
+      bookId: 4,
+      count: 1,
+      sessions: [
+        {
+          id: 31,
+          bookId: 4,
+          readingCycle: 1,
+          pagesRead: 20,
+          occurredAt: "2026-04-01T18:30:00.000Z",
+        },
+      ],
+    });
+  });
+
+  it("reports session-listing application errors as tool errors", async () => {
+    getBookReadingSessionsService.execute.mockRejectedValue(
+      new NotFoundError("Book", 999),
+    );
+
+    const result = await server.tools
+      .get("list_book_reading_sessions")
+      .handler({ bookId: 999 });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("Book");
+  });
+
+  it("updates a session and converts the occurredAt string to a Date", async () => {
+    updateReadingSessionService.execute.mockResolvedValue({
+      toJSON: () => ({ id: 31, bookId: 4, pagesRead: 15, readingCycle: 1 }),
+    });
+
+    const result = await server.tools.get("update_reading_session").handler({
+      sessionId: 31,
+      pagesRead: 15,
+      occurredAt: "2026-04-01T18:30:00.000Z",
+    });
+
+    const [sessionId, input] =
+      updateReadingSessionService.execute.mock.calls[0];
+
+    expect(sessionId).toBe(31);
+    expect(input.pagesRead).toBe(15);
+    expect(input.occurredAt).toBeInstanceOf(Date);
+    expect(JSON.parse(result.content[0].text).session).toMatchObject({
+      id: 31,
+      pagesRead: 15,
+    });
+  });
+
+  it("reports session-update application errors as tool errors", async () => {
+    updateReadingSessionService.execute.mockRejectedValue(
+      new NotFoundError("ReadingSession", 999),
+    );
+
+    const result = await server.tools
+      .get("update_reading_session")
+      .handler({ sessionId: 999, pagesRead: 10 });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("ReadingSession");
+  });
+
+  it("requires a positive sessionId and at least one editable field", () => {
+    const { inputSchema } = server.tools.get("update_reading_session").config;
+
+    expect(
+      inputSchema.safeParse({ sessionId: 31, pagesRead: 10 }).success,
+    ).toBe(true);
+    expect(
+      inputSchema.safeParse({
+        sessionId: 31,
+        occurredAt: "2026-04-01T18:30:00.000Z",
+      }).success,
+    ).toBe(true);
+    expect(inputSchema.safeParse({ sessionId: 31 }).success).toBe(false);
+    expect(inputSchema.safeParse({ sessionId: 0, pagesRead: 10 }).success).toBe(
+      false,
+    );
+    expect(inputSchema.safeParse({ sessionId: 31, pagesRead: 0 }).success).toBe(
+      false,
+    );
+    expect(
+      inputSchema.safeParse({ sessionId: 31, pagesRead: 10, bookId: 4 })
+        .success,
+    ).toBe(false);
   });
 
   it("requires a positive integer totalPages and rejects unknown fields", () => {
