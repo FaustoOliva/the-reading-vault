@@ -155,6 +155,47 @@ export const api = {
   },
 
   /**
+   * GET request returning binary data (for example book cover images).
+   * Uses the same timeout and error handling as JSON requests.
+   */
+  async getBlob(endpoint: string): Promise<Blob> {
+    const fullUrl = `${this.baseUrl}${endpoint}`;
+    const { controller, cleanup } = createTimeoutController(REQUEST_TIMEOUT);
+
+    try {
+      const response = await fetch(fullUrl, {
+        method: "GET",
+        cache: "no-store",
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        throw new ApiError(`HTTP ${response.status}`, response.status);
+      }
+
+      return await response.blob();
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+
+      if (error instanceof Error && error.name === "AbortError") {
+        throw new ApiError(
+          "Request timeout - please check your connection",
+          0,
+          "TIMEOUT",
+        );
+      }
+
+      throw new ApiError(
+        "Network error - please check your connection",
+        0,
+        "NETWORK_ERROR",
+      );
+    } finally {
+      cleanup();
+    }
+  },
+
+  /**
    * GET request
    */
   get<T>(endpoint: string): Promise<T> {

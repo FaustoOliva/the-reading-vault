@@ -8,7 +8,7 @@
  * - Story cards keep primary content inside the central safe area
  */
 
-import { Interactive } from "@/constants/colors";
+import { YearCard } from "@/constants/colors";
 
 export const YEAR_CARD_WIDTH = 1080;
 export const YEAR_CARD_HEIGHT = 1920;
@@ -16,21 +16,7 @@ export const YEAR_CARD_HEIGHT = 1920;
 export const FONT_STACK =
   "system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
-export const YEAR_CARD_COLORS = {
-  backgroundTop: "#020617",
-  backgroundMid: "#0B1220",
-  backgroundBottom: "#111C35",
-  panelFill: "rgba(255, 255, 255, 0.06)",
-  panelStroke: "rgba(148, 163, 184, 0.24)",
-  trackFill: "rgba(255, 255, 255, 0.04)",
-  textPrimary: "#F8FAFC",
-  textSecondary: "#CBD5E1",
-  textMuted: "#94A3B8",
-  accentSoft: "#93C5FD",
-  accentBlue: Interactive.primary.default,
-  accentCyan: "#38BDF8",
-  statAccents: ["#60A5FA", "#4ADE80", "#FBBF24", "#C084FC"],
-} as const;
+export const YEAR_CARD_COLORS = YearCard;
 
 /**
  * Trace a rounded rectangle path without filling or stroking it
@@ -137,21 +123,21 @@ export function drawYearCardBackdrop(
 
   // Soft blue glow behind the year
   const topGlow = context.createRadialGradient(900, 260, 0, 900, 260, 720);
-  topGlow.addColorStop(0, "rgba(37, 99, 235, 0.4)");
-  topGlow.addColorStop(0.5, "rgba(37, 99, 235, 0.12)");
-  topGlow.addColorStop(1, "rgba(37, 99, 235, 0)");
+  topGlow.addColorStop(0, YEAR_CARD_COLORS.topGlowStrong);
+  topGlow.addColorStop(0.5, YEAR_CARD_COLORS.topGlowSoft);
+  topGlow.addColorStop(1, YEAR_CARD_COLORS.topGlowTransparent);
   context.fillStyle = topGlow;
   context.fillRect(0, 0, width, height);
 
   // Cyan glow low on the left for depth
   const bottomGlow = context.createRadialGradient(120, 1740, 0, 120, 1740, 640);
-  bottomGlow.addColorStop(0, "rgba(14, 165, 233, 0.16)");
-  bottomGlow.addColorStop(1, "rgba(14, 165, 233, 0)");
+  bottomGlow.addColorStop(0, YEAR_CARD_COLORS.bottomGlow);
+  bottomGlow.addColorStop(1, YEAR_CARD_COLORS.bottomGlowTransparent);
   context.fillStyle = bottomGlow;
   context.fillRect(0, 0, width, height);
 
   // Subtle dot grid texture
-  context.fillStyle = "rgba(148, 163, 184, 0.1)";
+  context.fillStyle = YEAR_CARD_COLORS.dotGrid;
   for (let y = 280; y <= 1640; y += 64) {
     for (let x = 64; x <= 1016; x += 64) {
       context.beginPath();

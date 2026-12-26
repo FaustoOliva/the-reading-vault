@@ -25,6 +25,8 @@ import {
   strokeRoundedRect,
 } from "./yearCardCanvas";
 
+const MAX_CONCURRENT_COVER_REQUESTS = 4;
+
 export interface YearCoverEntry {
   bookId: number;
   title: string;
@@ -58,52 +60,64 @@ export function buildYearCoversCardData(
   };
 }
 
-function loadSingleCover(bookId: number): Promise<HTMLImageElement | null> {
-  return (async () => {
+async function loadSingleCover(
+  bookId: number,
+): Promise<HTMLImageElement | null> {
+  try {
+    const blob = await api.getBlob(`/api/books/${bookId}/cover`);
+    const objectUrl = URL.createObjectURL(blob);
+
     try {
-      const response = await fetch(`${api.baseUrl}/api/books/${bookId}/cover`, {
-        cache: "no-store",
+      return await new Promise<HTMLImageElement | null>((resolve) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => resolve(null);
+        image.src = objectUrl;
       });
-
-      if (!response.ok) {
-        return null;
-      }
-
-      const blob = await response.blob();
-      const objectUrl = URL.createObjectURL(blob);
-
-      try {
-        return await new Promise<HTMLImageElement | null>((resolve) => {
-          const image = new Image();
-          image.onload = () => resolve(image);
-          image.onerror = () => resolve(null);
-          image.src = objectUrl;
-        });
-      } finally {
-        URL.revokeObjectURL(objectUrl);
-      }
-    } catch {
-      return null;
+    } finally {
+      URL.revokeObjectURL(objectUrl);
     }
-  })();
+  } catch {
+    return null;
+  }
 }
 
 /**
- * Load every cover of the year as decoded images
+ * Load every cover of the year as decoded images.
+ * Repeated book ids are requested once and fetches run with bounded
+ * concurrency so a large year does not burst the API.
  * @param covers - Finished books to load
  * @returns Map of book id to image, with null when no cover is available
  */
 export async function loadYearCoverImages(
   covers: YearCoverEntry[],
 ): Promise<Map<number, HTMLImageElement | null>> {
-  const entries = await Promise.all(
-    covers.map(
-      async (cover) =>
-        [cover.bookId, await loadSingleCover(cover.bookId)] as const,
-    ),
+  const uniqueBookIds = Array.from(
+    new Set(covers.map((cover) => cover.bookId)),
   );
+  const loadedByBookId = new Map<number, HTMLImageElement | null>();
+  let nextIndex = 0;
 
-  return new Map(entries);
+  const worker = async () => {
+    while (nextIndex < uniqueBookIds.length) {
+      const bookId = uniqueBookIds[nextIndex];
+      nextIndex += 1;
+      loadedByBookId.set(bookId, await loadSingleCover(bookId));
+    }
+  };
+
+  const workerCount = Math.min(
+    MAX_CONCURRENT_COVER_REQUESTS,
+    uniqueBookIds.length,
+  );
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+
+  const result = new Map<number, HTMLImageElement | null>();
+  covers.forEach((cover) => {
+    result.set(cover.bookId, loadedByBookId.get(cover.bookId) ?? null);
+  });
+
+  return result;
 }
 
 function getGridColumns(count: number): number {
@@ -171,12 +185,7 @@ function drawFallbackCover(
   height: number,
   cover: YearCoverEntry,
 ): void {
-  const gradients = [
-    ["#1E3A8A", "#0F172A"],
-    ["#065F46", "#0F172A"],
-    ["#7C2D12", "#0F172A"],
-    ["#581C87", "#0F172A"],
-  ];
+  const gradients = YEAR_CARD_COLORS.fallbackGradients;
   const palette = gradients[cover.bookId % gradients.length];
   const fill = context.createLinearGradient(x, y, x + width, y + height);
   fill.addColorStop(0, palette[0]);
@@ -188,7 +197,7 @@ function drawFallbackCover(
   context.fillStyle = fill;
   context.fillRect(x, y, width, height);
 
-  context.fillStyle = "rgba(255, 255, 255, 0.14)";
+  context.fillStyle = YEAR_CARD_COLORS.fallbackHighlight;
   context.fillRect(x + width * 0.16, y + height * 0.14, 36, 5);
 
   context.fillStyle = YEAR_CARD_COLORS.textPrimary;
@@ -218,10 +227,10 @@ function drawCoverTile(
   image: HTMLImageElement | null | undefined,
 ): void {
   context.save();
-  context.shadowColor = "rgba(0, 0, 0, 0.45)";
+  context.shadowColor = YEAR_CARD_COLORS.shadow;
   context.shadowBlur = 18;
   context.shadowOffsetY = 8;
-  fillRoundedRect(context, x, y, width, height, 12, "#0F172A");
+  fillRoundedRect(context, x, y, width, height, 12, YEAR_CARD_COLORS.tileFill);
   context.restore();
 
   if (image && image.naturalWidth > 0 && image.naturalHeight > 0) {
@@ -261,7 +270,7 @@ function drawCoverTile(
     width,
     height,
     12,
-    "rgba(255, 255, 255, 0.28)",
+    YEAR_CARD_COLORS.coverBorder,
     2,
   );
 }
@@ -344,8 +353,8 @@ export function createYearCoversCardDataUrl(
   drawLetterSpacedText(context, "READING YEAR", YEAR_CARD_WIDTH / 2, 368, 8);
 
   const yearFill = context.createLinearGradient(0, 390, 0, 590);
-  yearFill.addColorStop(0, "#FFFFFF");
-  yearFill.addColorStop(1, "#BFDBFE");
+  yearFill.addColorStop(0, YEAR_CARD_COLORS.yearGradientStart);
+  yearFill.addColorStop(1, YEAR_CARD_COLORS.yearGradientEnd);
   context.fillStyle = yearFill;
   context.font = `800 208px ${FONT_STACK}`;
   context.fillText(String(data.year), YEAR_CARD_WIDTH / 2, 562);

@@ -366,7 +366,7 @@ function drawMonthlyChart(
   axisTicks.forEach((tick) => {
     const tickY = chartBottom - (tick / axisMax) * chartHeight;
 
-    context.strokeStyle = "rgba(148, 163, 184, 0.18)";
+    context.strokeStyle = YEAR_CARD_COLORS.baselineStroke;
     context.lineWidth = 1;
     context.beginPath();
     context.moveTo(chartLeft - 6, tickY);
@@ -454,8 +454,8 @@ export function createYearCardDataUrl(data: YearCardData): string {
 
   // Giant gradient year
   const yearFill = context.createLinearGradient(0, 390, 0, 590);
-  yearFill.addColorStop(0, "#FFFFFF");
-  yearFill.addColorStop(1, "#BFDBFE");
+  yearFill.addColorStop(0, YEAR_CARD_COLORS.yearGradientStart);
+  yearFill.addColorStop(1, YEAR_CARD_COLORS.yearGradientEnd);
   context.fillStyle = yearFill;
   context.font = `800 210px ${FONT_STACK}`;
   context.fillText(String(data.year), YEAR_CARD_WIDTH / 2, 558);
