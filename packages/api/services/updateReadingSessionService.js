@@ -79,9 +79,7 @@ export class UpdateReadingSessionService {
       }
 
       // Step 6: Calculate transition - Delegate to Book entity
-      const totalPagesBeforeEdit = totalExcludingSession + session.pagesRead;
       transition = book.calculateSessionEditTransition(
-        totalPagesBeforeEdit,
         totalExcludingSession + pagesRead,
       );
     }

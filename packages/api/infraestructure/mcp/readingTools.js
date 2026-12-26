@@ -102,6 +102,13 @@ const getBookReadingProgressInputSchema = z
   })
   .strict();
 
+const occurredAtInputSchema = z
+  .string()
+  .datetime()
+  .refine((value) => new Date(value).getTime() <= Date.now(), {
+    message: "Cannot log future sessions",
+  });
+
 const logReadingSessionInputSchema = z
   .object({
     bookId: z
@@ -114,9 +121,7 @@ const logReadingSessionInputSchema = z
       .int()
       .positive()
       .describe("Pages read in this session"),
-    occurredAt: z
-      .string()
-      .datetime()
+    occurredAt: occurredAtInputSchema
       .optional()
       .describe("ISO 8601 date when the reading happened. Defaults to now."),
   })
@@ -155,9 +160,7 @@ const updateReadingSessionInputSchema = z
     pagesRead: pagesSchema
       .optional()
       .describe("Corrected pages read for this session"),
-    occurredAt: z
-      .string()
-      .datetime()
+    occurredAt: occurredAtInputSchema
       .optional()
       .describe("Corrected ISO 8601 date when the reading happened"),
   })
@@ -382,7 +385,7 @@ export function registerReadingTools(
     "update_reading_session",
     {
       description:
-        "Correct pagesRead and/or occurredAt of an existing reading session. Requires a sessionId from list_book_reading_sessions. Sessions from finalized reading cycles cannot be edited. Editing pages revalidates the book total and may move the book between READING and PENDING_SCORE.",
+        "Correct pagesRead and/or occurredAt of an existing reading session. Requires a sessionId from list_book_reading_sessions. Sessions from finalized reading cycles cannot be edited and future dates are rejected. Editing pages revalidates the book total and may move a READING book to PENDING_SCORE when it reaches totalPages.",
       inputSchema: updateReadingSessionInputSchema,
     },
     async ({ sessionId, pagesRead, occurredAt }) => {

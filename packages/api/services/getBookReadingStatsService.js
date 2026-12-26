@@ -159,14 +159,19 @@ export class GetBookReadingStatsService {
     );
     const velocity = durationDays > 0 ? cycle.totalPages / durationDays : 0;
 
-    // Find completion date for this cycle
-    const completionTransition = statusHistory.find(
-      (h) =>
-        h.readingCycle === cycle.cycleNumber &&
-        (h.newStatus === "COMPLETED" ||
-          h.newStatus === "ABANDONED" ||
-          h.newStatus === "PENDING_SCORE"),
+    // Find the latest review/completion transition for this cycle. Using the
+    // latest PENDING_SCORE row keeps legacy reverted cycles attributed to the
+    // final completion event instead of an earlier auto-completion.
+    const cycleTransitions = statusHistory.filter(
+      (h) => h.readingCycle === cycle.cycleNumber,
     );
+    const completionTransition =
+      cycleTransitions.filter((h) => h.newStatus === "PENDING_SCORE").at(-1) ??
+      cycleTransitions
+        .filter(
+          (h) => h.newStatus === "COMPLETED" || h.newStatus === "ABANDONED",
+        )
+        .at(-1);
 
     return {
       cycle_number: cycle.cycleNumber,

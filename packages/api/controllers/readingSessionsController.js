@@ -19,11 +19,21 @@ import { logSessionBaseSchema, pagesSchema } from "@reading-vault/common";
 import { forBodyParams } from "../adapters/zodAdapters.js";
 
 /**
+ * Session timestamp rules from DOMAIN.md: valid ISO instant, never in the future
+ */
+const occurredAtSchema = z
+  .string()
+  .datetime()
+  .refine((value) => new Date(value).getTime() <= Date.now(), {
+    message: "Cannot log future sessions",
+  });
+
+/**
  * Validation schema for LogReadingSession request body
  */
 const logSessionBodySchema = forBodyParams(
   logSessionBaseSchema.extend({
-    occurredAt: z.string().datetime().optional(),
+    occurredAt: occurredAtSchema.optional(),
   }),
 );
 
@@ -34,7 +44,7 @@ const updateSessionBodySchema = forBodyParams(
   z
     .object({
       pagesRead: pagesSchema.optional(),
-      occurredAt: z.string().datetime().optional(),
+      occurredAt: occurredAtSchema.optional(),
     })
     .refine(
       (data) => data.pagesRead !== undefined || data.occurredAt !== undefined,

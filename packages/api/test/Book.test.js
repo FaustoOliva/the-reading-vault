@@ -635,6 +635,80 @@ describe("Book Domain Entity", () => {
     });
   });
 
+  describe("FSM - calculateSessionEditTransition()", () => {
+    const createBook = (overrides = {}) =>
+      new Book({
+        id: 1,
+        title: "Test Book",
+        isbn: "1234567890123",
+        authorId: 1,
+        authorName: "Test Author",
+        authorNationality: "Test Country",
+        totalPages: 300,
+        status: BookStatus.READING,
+        currentReadingCycle: 1,
+        score: null,
+        comment: null,
+        ...overrides,
+      });
+
+    it("should move READING to PENDING_SCORE when edited cycle reaches total pages", () => {
+      const book = createBook();
+
+      const transition = book.calculateSessionEditTransition(300);
+
+      expect(transition.oldStatus).toBe(BookStatus.READING);
+      expect(transition.newStatus).toBe(BookStatus.PENDING_SCORE);
+      expect(transition.newCycle).toBe(1);
+      expect(transition.shouldTransition).toBe(true);
+    });
+
+    it("should keep READING when edited cycle stays below total pages", () => {
+      const book = createBook();
+
+      const transition = book.calculateSessionEditTransition(299);
+
+      expect(transition.newStatus).toBe(BookStatus.READING);
+      expect(transition.shouldTransition).toBe(false);
+    });
+
+    it("should keep READING when the book has no total pages", () => {
+      const book = createBook({ totalPages: null });
+
+      const transition = book.calculateSessionEditTransition(500);
+
+      expect(transition.newStatus).toBe(BookStatus.READING);
+      expect(transition.shouldTransition).toBe(false);
+    });
+
+    it("should keep PENDING_SCORE when an edit drops below total pages", () => {
+      const book = createBook({ status: BookStatus.PENDING_SCORE });
+
+      const transition = book.calculateSessionEditTransition(250);
+
+      expect(transition.newStatus).toBe(BookStatus.PENDING_SCORE);
+      expect(transition.shouldTransition).toBe(false);
+    });
+
+    it("should never change COMPLETED books on edit", () => {
+      const book = createBook({ status: BookStatus.COMPLETED });
+
+      const transition = book.calculateSessionEditTransition(300);
+
+      expect(transition.newStatus).toBe(BookStatus.COMPLETED);
+      expect(transition.shouldTransition).toBe(false);
+    });
+
+    it("should never change ABANDONED books on edit", () => {
+      const book = createBook({ status: BookStatus.ABANDONED });
+
+      const transition = book.calculateSessionEditTransition(300);
+
+      expect(transition.newStatus).toBe(BookStatus.ABANDONED);
+      expect(transition.shouldTransition).toBe(false);
+    });
+  });
+
   describe("Business Logic - canAcceptPages()", () => {
     it("should return true when pages to read do not exceed total pages", () => {
       // Arrange

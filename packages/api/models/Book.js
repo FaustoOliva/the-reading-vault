@@ -203,19 +203,16 @@ export class Book {
 
   /**
    * Calculate status transition when an existing session's pages are edited.
-   * Reuses the auto-completion boundary in both directions:
-   * - READING reaching total_pages -> PENDING_SCORE
-   * - PENDING_SCORE dropping below total_pages -> READING, but only when the
-   *   pre-edit cycle total was at/over total_pages (auto-completion boundary).
-   *   A manually requested review (pre-edit total already below total_pages)
-   *   stays PENDING_SCORE and only transitions via review.
+   * Only the auto-completion boundary applies: READING reaching total_pages
+   * moves to PENDING_SCORE. PENDING_SCORE is a review state and cannot return
+   * to READING without an explicit review (DOMAIN.md 8.1), so dropping the
+   * edited cycle total below total_pages leaves the book waiting for review.
    * Finalized/reviewed statuses are never changed by an edit.
    *
-   * @param {number} totalPagesBeforeEdit - Cycle total before applying the edit
    * @param {number} totalPagesAfterSession - Cycle total after applying the edit
    * @returns {Object} { oldStatus, newStatus, newCycle, shouldTransition }
    */
-  calculateSessionEditTransition(totalPagesBeforeEdit, totalPagesAfterSession) {
+  calculateSessionEditTransition(totalPagesAfterSession) {
     let newStatus = this.status;
     const hasTotalPages =
       this.totalPages !== null && this.totalPages !== undefined;
@@ -226,15 +223,6 @@ export class Book {
       totalPagesAfterSession >= this.totalPages
     ) {
       newStatus = BookStatus.PENDING_SCORE;
-    }
-
-    if (
-      this.status === BookStatus.PENDING_SCORE &&
-      hasTotalPages &&
-      totalPagesBeforeEdit >= this.totalPages &&
-      totalPagesAfterSession < this.totalPages
-    ) {
-      newStatus = BookStatus.READING;
     }
 
     return {

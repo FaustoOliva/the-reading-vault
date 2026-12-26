@@ -337,6 +337,28 @@ describe("registerReadingTools", () => {
     ).toBe(false);
   });
 
+  it("rejects future occurredAt values in session tools", () => {
+    const future = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const logSchema = server.tools.get("log_reading_session").config
+      .inputSchema;
+    const updateSchema = server.tools.get("update_reading_session").config
+      .inputSchema;
+
+    expect(
+      logSchema.safeParse({
+        bookId: 4,
+        pagesRead: 10,
+        occurredAt: future,
+      }).success,
+    ).toBe(false);
+    expect(
+      updateSchema.safeParse({
+        sessionId: 31,
+        occurredAt: future,
+      }).success,
+    ).toBe(false);
+  });
+
   it("requires a positive integer totalPages and rejects unknown fields", () => {
     const { inputSchema } = server.tools.get("update_book_total_pages").config;
 

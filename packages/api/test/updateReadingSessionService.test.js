@@ -6,7 +6,7 @@
  * - Not found (session / book)
  * - Immutability of finalized cycles
  * - Pages constraint revalidation
- * - Status transitions on edit (READING <-> PENDING_SCORE)
+ * - Status transition on edit (READING -> PENDING_SCORE)
  * - occurredAt-only updates
  * - Transaction integrity
  */
@@ -230,7 +230,7 @@ describe("UpdateReadingSessionService", () => {
       );
     });
 
-    it("should revert PENDING_SCORE to READING when edit drops below total pages", async () => {
+    it("should keep PENDING_SCORE when edit drops below total pages", async () => {
       const updatedSession = createSession({ pagesRead: 50 });
 
       mockReadingSessionRepository.getById.mockResolvedValue(
@@ -244,23 +244,11 @@ describe("UpdateReadingSessionService", () => {
       );
       mockReadingSessionRepository.update.mockResolvedValue(updatedSession);
 
-      await service.execute(7, { pagesRead: 50 });
+      const result = await service.execute(7, { pagesRead: 50 });
 
-      expect(mockBookRepository.updateStatus).toHaveBeenCalledWith(
-        1,
-        BookStatus.READING,
-        1,
-        mockTransaction,
-      );
-      expect(mockBookStatusHistoryRepository.create).toHaveBeenCalledWith(
-        {
-          bookId: 1,
-          oldStatus: BookStatus.PENDING_SCORE,
-          newStatus: BookStatus.READING,
-          readingCycle: 1,
-        },
-        mockTransaction,
-      );
+      expect(result).toBe(updatedSession);
+      expect(mockBookRepository.updateStatus).not.toHaveBeenCalled();
+      expect(mockBookStatusHistoryRepository.create).not.toHaveBeenCalled();
     });
 
     it("should keep PENDING_SCORE when editing a manually requested review without writing history", async () => {
