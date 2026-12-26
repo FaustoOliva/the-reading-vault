@@ -38,6 +38,7 @@ import {
 } from "@/components/stats/headlineStats";
 import { YearSelector } from "@/components/stats/yearSelector";
 import { YearCard } from "@/components/cards/yearCard";
+import { YearCoversCard } from "@/components/cards/yearCoversCard";
 import { useAnnualReadingSummary } from "@/hooks/useAnnualReadingSummary";
 import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 import { useSelectedYear } from "@/hooks/useSelectedYear";
@@ -278,8 +279,9 @@ export default function StatisticsScreen() {
       ) : null}
 
       {data && hasFinishes ? (
-        <View style={{ maxWidth: isSplitLayout ? 560 : undefined }}>
-          <YearCard key={data.year} summary={data} />
+        <View style={{ maxWidth: isSplitLayout ? 560 : undefined, gap: 16 }}>
+          <YearCard key={`data-${data.year}`} summary={data} />
+          <YearCoversCard key={`covers-${data.year}`} summary={data} />
         </View>
       ) : null}
     </PageScroll>
