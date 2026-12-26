@@ -202,12 +202,48 @@ export class Book {
   }
 
   /**
+   * Calculate status transition when an existing session's pages are edited.
+   * Only the auto-completion boundary applies: READING reaching total_pages
+   * moves to PENDING_SCORE. PENDING_SCORE is a review state and cannot return
+   * to READING without an explicit review (DOMAIN.md 8.1), so dropping the
+   * edited cycle total below total_pages leaves the book waiting for review.
+   * Finalized/reviewed statuses are never changed by an edit.
+   *
+   * @param {number} totalPagesAfterSession - Cycle total after applying the edit
+   * @returns {Object} { oldStatus, newStatus, newCycle, shouldTransition }
+   */
+  calculateSessionEditTransition(totalPagesAfterSession) {
+    let newStatus = this.status;
+    const hasTotalPages =
+      this.totalPages !== null && this.totalPages !== undefined;
+
+    if (
+      this.status === BookStatus.READING &&
+      hasTotalPages &&
+      totalPagesAfterSession >= this.totalPages
+    ) {
+      newStatus = BookStatus.PENDING_SCORE;
+    }
+
+    return {
+      oldStatus: this.status,
+      newStatus,
+      newCycle: this.currentReadingCycle,
+      shouldTransition: this.status !== newStatus,
+    };
+  }
+
+  /**
    * Validate that pages_read doesn't exceed remaining pages
    * @param {number} currentPagesInCycle - Pages already read in current cycle
    * @param {number} pagesRead - Pages to be logged
    * @returns {boolean}
    */
   canAcceptPages(currentPagesInCycle, pagesRead) {
+    if (this.totalPages === null || this.totalPages === undefined) {
+      return true;
+    }
+
     return currentPagesInCycle + pagesRead <= this.totalPages;
   }
 

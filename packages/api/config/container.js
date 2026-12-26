@@ -24,11 +24,15 @@ import { BookStatusHistoryRepository } from "../infraestructure/repositories/boo
 import { ReadingStatsRepository } from "../infraestructure/repositories/readingStatsRepository.js";
 import { AIContextRepository } from "../infraestructure/repositories/aiContextRepository.js";
 import { OpenAIClient } from "../infraestructure/ai/openAIClient.js";
+import { BookCoverStorage } from "../infraestructure/bookCoverStorage.js";
 import { GetBooksService } from "../services/getBooksService.js";
 import { GetBookByIdService } from "../services/getBookByIdService.js";
+import { GetBookCoverService } from "../services/getBookCoverService.js";
 import { CreateBookService } from "../services/createBookService.js";
 import { LogReadingSessionService } from "../services/logReadingSessionService.js";
 import { GetRecentReadingSessionService } from "../services/getRecentReadingSessionService.js";
+import { UpdateReadingSessionService } from "../services/updateReadingSessionService.js";
+import { GetBookReadingSessionsService } from "../services/getBookReadingSessionsService.js";
 import { UpdateBookService } from "../services/updateBookService.js";
 import { ReviewBookService } from "../services/reviewBookService.js";
 import { ReopenBookService } from "../services/reopenBookService.js";
@@ -80,7 +84,9 @@ export class DIContainer {
       databaseClient,
     );
     const readingStatsRepository = new ReadingStatsRepository(databaseClient);
+    const bookCoverStorage = new BookCoverStorage();
 
+    this.instances.set("bookCoverStorage", bookCoverStorage);
     this.instances.set("databaseRepository", databaseRepository);
     this.instances.set("bookRepository", bookRepository);
     this.instances.set("authorRepository", authorRepository);
@@ -122,6 +128,7 @@ export class DIContainer {
       "bookStatusHistoryRepository",
     );
     const readingStatsRepository = this.instances.get("readingStatsRepository");
+    const bookCoverStorage = this.instances.get("bookCoverStorage");
     const aiContextRepository = this.instances.get("aiContextRepository");
     const openAIClient = this.instances.get("openAIClient");
 
@@ -129,6 +136,10 @@ export class DIContainer {
     const getBookByIdService = new GetBookByIdService(
       bookRepository,
       readingSessionRepository,
+    );
+    const getBookCoverService = new GetBookCoverService(
+      bookRepository,
+      bookCoverStorage,
     );
     const createBookService = new CreateBookService(
       databaseClient,
@@ -144,6 +155,16 @@ export class DIContainer {
       bookStatusHistoryRepository,
     );
     const getRecentReadingSessionService = new GetRecentReadingSessionService(
+      readingSessionRepository,
+    );
+    const updateReadingSessionService = new UpdateReadingSessionService(
+      databaseClient,
+      bookRepository,
+      readingSessionRepository,
+      bookStatusHistoryRepository,
+    );
+    const getBookReadingSessionsService = new GetBookReadingSessionsService(
+      bookRepository,
       readingSessionRepository,
     );
     const updateBookService = new UpdateBookService(
@@ -216,11 +237,20 @@ export class DIContainer {
 
     this.instances.set("getBooksService", getBooksService);
     this.instances.set("getBookByIdService", getBookByIdService);
+    this.instances.set("getBookCoverService", getBookCoverService);
     this.instances.set("createBookService", createBookService);
     this.instances.set("logReadingSessionService", logReadingSessionService);
     this.instances.set(
       "getRecentReadingSessionService",
       getRecentReadingSessionService,
+    );
+    this.instances.set(
+      "updateReadingSessionService",
+      updateReadingSessionService,
+    );
+    this.instances.set(
+      "getBookReadingSessionsService",
+      getBookReadingSessionsService,
     );
     this.instances.set("updateBookService", updateBookService);
     this.instances.set("reviewBookService", reviewBookService);
@@ -262,6 +292,7 @@ export class DIContainer {
     const getBooksService = this.instances.get("getBooksService");
     const createBookService = this.instances.get("createBookService");
     const getBookByIdService = this.instances.get("getBookByIdService");
+    const getBookCoverService = this.instances.get("getBookCoverService");
     const updateBookService = this.instances.get("updateBookService");
     const reviewBookService = this.instances.get("reviewBookService");
     const reopenBookService = this.instances.get("reopenBookService");
@@ -271,6 +302,9 @@ export class DIContainer {
     );
     const getRecentReadingSessionService = this.instances.get(
       "getRecentReadingSessionService",
+    );
+    const updateReadingSessionService = this.instances.get(
+      "updateReadingSessionService",
     );
     const getAuthorsService = this.instances.get("getAuthorsService");
     const getCountriesService = this.instances.get("getCountriesService");
@@ -312,6 +346,7 @@ export class DIContainer {
         requestReviewService,
         createBookService,
         getBookReadingStatsService,
+        getBookCoverService,
       ),
     );
     this.instances.set(
@@ -319,6 +354,7 @@ export class DIContainer {
       new ReadingSessionsController(
         logReadingSessionService,
         getRecentReadingSessionService,
+        updateReadingSessionService,
       ),
     );
     this.instances.set(

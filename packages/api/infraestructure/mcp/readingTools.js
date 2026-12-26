@@ -102,6 +102,13 @@ const getBookReadingProgressInputSchema = z
   })
   .strict();
 
+const occurredAtInputSchema = z
+  .string()
+  .datetime()
+  .refine((value) => new Date(value).getTime() <= Date.now(), {
+    message: "Cannot log future sessions",
+  });
+
 const logReadingSessionInputSchema = z
   .object({
     bookId: z
@@ -114,9 +121,7 @@ const logReadingSessionInputSchema = z
       .int()
       .positive()
       .describe("Pages read in this session"),
-    occurredAt: z
-      .string()
-      .datetime()
+    occurredAt: occurredAtInputSchema
       .optional()
       .describe("ISO 8601 date when the reading happened. Defaults to now."),
   })
@@ -134,6 +139,36 @@ const updateBookTotalPagesInputSchema = z
     ),
   })
   .strict();
+
+const listBookReadingSessionsInputSchema = z
+  .object({
+    bookId: z
+      .number()
+      .int()
+      .positive()
+      .describe("Book id returned by search_books"),
+  })
+  .strict();
+
+const updateReadingSessionInputSchema = z
+  .object({
+    sessionId: z
+      .number()
+      .int()
+      .positive()
+      .describe("Session id returned by list_book_reading_sessions"),
+    pagesRead: pagesSchema
+      .optional()
+      .describe("Corrected pages read for this session"),
+    occurredAt: occurredAtInputSchema
+      .optional()
+      .describe("Corrected ISO 8601 date when the reading happened"),
+  })
+  .strict()
+  .refine(
+    (input) => input.pagesRead !== undefined || input.occurredAt !== undefined,
+    { message: "Provide at least one of pagesRead or occurredAt." },
+  );
 
 /**
  * Build a successful tool result
@@ -203,6 +238,8 @@ function toBookSummary(book) {
  * @param services.getBookByIdService
  * @param services.createBookService
  * @param services.logReadingSessionService
+ * @param services.updateReadingSessionService
+ * @param services.getBookReadingSessionsService
  * @param services.updateBookService
  */
 export function registerReadingTools(
@@ -212,6 +249,8 @@ export function registerReadingTools(
     getBookByIdService,
     createBookService,
     logReadingSessionService,
+    updateReadingSessionService,
+    getBookReadingSessionsService,
     updateBookService,
   },
 ) {
@@ -316,6 +355,49 @@ export function registerReadingTools(
         });
       } catch (error) {
         return toToolError("log_reading_session", error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "list_book_reading_sessions",
+    {
+      description:
+        "List the reading sessions of a book, newest first, with their ids, reading cycle, pages read and date. Use it to find the sessionId to correct with update_reading_session.",
+      inputSchema: listBookReadingSessionsInputSchema,
+    },
+    async ({ bookId }) => {
+      try {
+        const sessions = await getBookReadingSessionsService.execute(bookId);
+
+        return toTextResult({
+          bookId,
+          count: sessions.length,
+          sessions,
+        });
+      } catch (error) {
+        return toToolError("list_book_reading_sessions", error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "update_reading_session",
+    {
+      description:
+        "Correct pagesRead and/or occurredAt of an existing reading session. Requires a sessionId from list_book_reading_sessions. Sessions from finalized reading cycles cannot be edited and future dates are rejected. Editing pages revalidates the book total and may move a READING book to PENDING_SCORE when it reaches totalPages.",
+      inputSchema: updateReadingSessionInputSchema,
+    },
+    async ({ sessionId, pagesRead, occurredAt }) => {
+      try {
+        const session = await updateReadingSessionService.execute(sessionId, {
+          pagesRead,
+          occurredAt: occurredAt ? new Date(occurredAt) : undefined,
+        });
+
+        return toTextResult({ session: session.toJSON() });
+      } catch (error) {
+        return toToolError("update_reading_session", error);
       }
     },
   );

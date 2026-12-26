@@ -38,5 +38,14 @@ export default function readingSessionRoutes(getController) {
     getController(ReadingSessionsController).logSession(req, res, next),
   );
 
+  /**
+   * PATCH /reading-sessions/:id
+   * Edits an existing reading session
+   * Body: { pagesRead?, occurredAt? }
+   */
+  router.patch("/reading-sessions/:id", (req, res, next) =>
+    getController(ReadingSessionsController).updateSession(req, res, next),
+  );
+
   return router;
 }

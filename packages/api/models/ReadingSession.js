@@ -5,6 +5,8 @@
  * This entity enforces domain invariants for reading session data
  */
 
+import { ImmutableSessionError } from "../errors/index.js";
+
 export class ReadingSession {
   constructor({ id, bookId, readingCycle, pagesRead, occurredAt, createdAt }) {
     this.id = id;
@@ -27,6 +29,38 @@ export class ReadingSession {
       occurredAt: record.occurred_at,
       createdAt: record.created_at,
     });
+  }
+
+  /**
+   * Ensure the session belongs to a cycle that can still be edited.
+   * Sessions from finalized cycles (readingCycle < book.currentReadingCycle)
+   * are immutable.
+   * @param {Book} book - Book that owns this session
+   * @throws {ImmutableSessionError} when the session belongs to a finalized cycle
+   */
+  ensureEditable(book) {
+    if (this.readingCycle < book.currentReadingCycle) {
+      throw new ImmutableSessionError(
+        this.id,
+        this.readingCycle,
+        book.currentReadingCycle,
+      );
+    }
+  }
+
+  /**
+   * Apply user-correctable field changes to the session.
+   * bookId and readingCycle are not editable.
+   * @param {Object} changes - { pagesRead?, occurredAt? }
+   */
+  applyChanges({ pagesRead, occurredAt }) {
+    if (pagesRead !== undefined) {
+      this.pagesRead = pagesRead;
+    }
+
+    if (occurredAt !== undefined) {
+      this.occurredAt = occurredAt;
+    }
   }
 
   /**

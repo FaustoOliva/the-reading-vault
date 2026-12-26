@@ -183,6 +183,50 @@ export const Heatmap = {
 } as const;
 
 /**
+ * Year Card Colors
+ * Dark editorial palette used by the downloadable annual story cards
+ * rendered with the browser Canvas API.
+ *
+ * Contrast: primary text (#F8FAFC) on the darkest background (#020617)
+ * exceeds 15:1; secondary text (#CBD5E1) exceeds 11:1 and muted text
+ * (#94A3B8) exceeds 6:1, meeting WCAG AA for the large poster typography.
+ */
+export const YearCard = {
+  backgroundTop: "#020617", // slate-950
+  backgroundMid: "#0B1220",
+  backgroundBottom: "#111C35",
+  panelFill: "rgba(255, 255, 255, 0.06)",
+  panelStroke: "rgba(148, 163, 184, 0.24)",
+  trackFill: "rgba(255, 255, 255, 0.04)",
+  baselineStroke: "rgba(148, 163, 184, 0.18)",
+  textPrimary: "#F8FAFC", // slate-50 - Contrast: 18.1:1 on backgroundTop
+  textSecondary: "#CBD5E1", // slate-300 - Contrast: 13.2:1 on backgroundTop
+  textMuted: "#94A3B8", // slate-400 - Contrast: 7.4:1 on backgroundTop
+  accentSoft: "#93C5FD", // blue-300
+  accentBlue: Interactive.primary.default, // blue-600
+  accentCyan: "#38BDF8", // sky-400
+  statAccents: ["#60A5FA", "#4ADE80", "#FBBF24", "#C084FC"],
+  topGlowStrong: "rgba(37, 99, 235, 0.4)",
+  topGlowSoft: "rgba(37, 99, 235, 0.12)",
+  topGlowTransparent: "rgba(37, 99, 235, 0)",
+  bottomGlow: "rgba(14, 165, 233, 0.16)",
+  bottomGlowTransparent: "rgba(14, 165, 233, 0)",
+  dotGrid: "rgba(148, 163, 184, 0.1)",
+  yearGradientStart: "#FFFFFF",
+  yearGradientEnd: "#BFDBFE", // blue-200
+  shadow: "rgba(0, 0, 0, 0.45)",
+  tileFill: "#0F172A", // slate-900
+  fallbackHighlight: "rgba(255, 255, 255, 0.14)",
+  coverBorder: "rgba(255, 255, 255, 0.28)",
+  fallbackGradients: [
+    ["#1E3A8A", "#0F172A"], // blue-900
+    ["#065F46", "#0F172A"], // emerald-800
+    ["#7C2D12", "#0F172A"], // orange-900
+    ["#581C87", "#0F172A"], // purple-900
+  ],
+} as const;
+
+/**
  * Utility: Get status colors by BookStatus enum
  */
 import { BookStatus } from "@/types/book";

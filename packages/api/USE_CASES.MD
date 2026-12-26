@@ -251,6 +251,54 @@ Transitions an `ABANDONED` book back to `READING` and starts a new reading cycle
 
 ---
 
+### 5.6 UpdateReadingSession
+
+**Description**  
+Edits the pages read and/or occurrence date of an existing reading session in the active reading cycle.
+
+**Input**
+
+```typescript
+{
+  sessionId: number,
+  pagesRead?: number,        // > 0 when provided
+  occurredAt?: Date          // ISO instant, must be <= server NOW
+}
+```
+
+At least one of `pagesRead` or `occurredAt` must be provided.
+
+**Output**
+
+- ReadingSession
+
+**Models Involved**
+
+- ReadingSession
+- Book
+- BookStatusHistory
+
+**Errors**
+
+- NotFoundError
+- BadRequestError
+- ImmutableSessionError
+
+**Business Rules**
+
+- Sessions from finalized cycles (`readingCycle < currentReadingCycle`) are immutable
+- `occurredAt` cannot be in the future
+- Edited `pagesRead` revalidates that the cycle total does not exceed `totalPages`
+- Editing pages of a `READING` book that reaches `totalPages` transitions it to `PENDING_SCORE` with a history entry
+- `PENDING_SCORE` is a review state and does not revert to `READING` on edit (DOMAIN.md 8.1)
+- `COMPLETED` and `ABANDONED` are never changed by a session edit
+
+**Transactional**
+
+- Yes (ReadingSessions, Books, BookStatusHistory)
+
+---
+
 ## 6. Query Use Cases (Read-Only)
 
 ### 6.1 Standard Query Patterns
@@ -694,6 +742,38 @@ ReadingSession = {
 
 ---
 
+### 6.7 GetBookReadingSessions
+
+**Description**  
+Lists all reading sessions of a single book, newest first, so they can be inspected or corrected.
+
+**Input**
+
+```typescript
+{
+  bookId: number
+}
+```
+
+**Output**
+
+- ReadingSession[] (newest first)
+
+**Models Involved**
+
+- Book
+- ReadingSession
+
+**Errors**
+
+- NotFoundError (book not found)
+
+**Transactional**
+
+- No (read-only)
+
+---
+
 ## 7. KPI & Metrics Use Cases
 
 KPIs are implemented as **explicit use cases** to avoid duplicated logic.
@@ -1048,8 +1128,8 @@ When implementing Phase 2 (Complete profile), the following sections will be add
 
 The following operations **must not exist**, even if they seem intuitive:
 
-- Updating a book’s total pages after creation
-- Editing or deleting reading sessions
+- Updating a book's total pages after creation
+- Deleting reading sessions (editing current-cycle sessions is covered by 5.6 UpdateReadingSession)
 - Reopening a completed or abandoned book automatically
 - Modifying historical reading data
 - Bulk-importing books or sessions

@@ -44,6 +44,57 @@ export class ReadingSessionRepository {
   }
 
   /**
+   * Get a single reading session by ID
+   * @param {number} sessionId - Session ID
+   * @returns {Promise<ReadingSession|null>}
+   */
+  async getById(sessionId) {
+    const query = `
+      SELECT
+        id,
+        book_id,
+        reading_cycle,
+        pages_read,
+        occurred_at,
+        created_at
+      FROM ReadingSessions
+      WHERE id = @sessionId
+    `;
+
+    const result = await this.databaseClient.query(query, { sessionId });
+
+    if (!result.rows[0]) {
+      return null;
+    }
+
+    return ReadingSession.fromDatabase(result.rows[0]);
+  }
+
+  /**
+   * Update an existing reading session within a transaction
+   * @param {ReadingSession} session - Session entity with updated values
+   * @param {Object} transaction - Active transaction
+   * @returns {Promise<ReadingSession>}
+   */
+  async update(session, transaction) {
+    const query = `
+      UPDATE ReadingSessions
+      SET pages_read = @pagesRead,
+          occurred_at = @occurredAt
+      WHERE id = @sessionId
+      RETURNING *
+    `;
+
+    const result = await transaction.query(query, {
+      sessionId: session.id,
+      pagesRead: session.pagesRead,
+      occurredAt: session.occurredAt,
+    });
+
+    return ReadingSession.fromDatabase(result.rows[0]);
+  }
+
+  /**
    * Get all sessions for a book
    * @param {number} bookId - Book ID
    * @returns {Promise<ReadingSession[]>}
@@ -83,6 +134,29 @@ export class ReadingSessionRepository {
     const result = await this.databaseClient.query(query, {
       bookId,
       cycle: currentCycle,
+    });
+
+    return result.rows[0].total;
+  }
+
+  /**
+   * Get total pages read in a cycle excluding one session
+   * @param {number} bookId - Book ID
+   * @param {number} cycle - Reading cycle
+   * @param {number} sessionId - Session ID to exclude
+   * @returns {Promise<number>}
+   */
+  async getTotalPagesInCycleExcludingSession(bookId, cycle, sessionId) {
+    const query = `
+      SELECT COALESCE(SUM(pages_read), 0) as total
+      FROM ReadingSessions
+      WHERE book_id = @bookId AND reading_cycle = @cycle AND id <> @sessionId
+    `;
+
+    const result = await this.databaseClient.query(query, {
+      bookId,
+      cycle,
+      sessionId,
     });
 
     return result.rows[0].total;
@@ -132,8 +206,7 @@ export class ReadingSessionRepository {
         COUNT(*) as sessions_count,
         SUM(pages_read) as total_pages_read,
         MIN(occurred_at) as first_session,
-        MAX(occurred_at) as last_session,
-        ((MAX(occurred_at) AT TIME ZONE 'UTC')::date - (MIN(occurred_at) AT TIME ZONE 'UTC')::date) as duration_days
+        MAX(occurred_at) as last_session
       FROM ReadingSessions
       WHERE book_id = @bookId
       GROUP BY reading_cycle
@@ -233,8 +306,7 @@ export class ReadingSessionRepository {
         MIN(occurred_at) as "firstSession",
         MAX(occurred_at) as "lastSession",
         SUM(pages_read) as "totalPages",
-        COUNT(*) as sessions,
-        ((MAX(occurred_at) AT TIME ZONE 'UTC')::date - (MIN(occurred_at) AT TIME ZONE 'UTC')::date) + 1 as "durationDays"
+        COUNT(*) as sessions
       FROM ReadingSessions
       WHERE book_id = @bookId
       GROUP BY reading_cycle

@@ -26,17 +26,21 @@ describe("GetAnnualReadingSummaryService", () => {
         title: "El túnel",
         author_name: "Ernesto Sabato",
         reading_cycle: 1,
-        finished_at: new Date(2026, 0, 20, 18, 0, 0),
+        finished_at: new Date(Date.UTC(2026, 0, 20, 18, 0, 0)),
         sessions_count: 3,
         pages_read: 160,
-        first_session: new Date(2026, 0, 10, 9, 0, 0),
-        last_session: new Date(2026, 0, 14, 22, 0, 0),
+        first_session: new Date(Date.UTC(2026, 0, 10, 9, 0, 0)),
+        last_session: new Date(Date.UTC(2026, 0, 14, 22, 0, 0)),
         total_pages: 160,
         score: 8,
       },
     ]);
     mockReadingStatsRepository.getReadingDaysInFinishedCycles.mockResolvedValue(
-      [new Date(2026, 0, 10), new Date(2026, 0, 12), new Date(2026, 0, 14)],
+      [
+        new Date(Date.UTC(2026, 0, 10)),
+        new Date(Date.UTC(2026, 0, 12)),
+        new Date(Date.UTC(2026, 0, 14)),
+      ],
     );
     mockReadingStatsRepository.getFinishedCycleYears.mockResolvedValue([
       2026, 2025,
@@ -133,7 +137,7 @@ describe("GetAnnualReadingSummaryService", () => {
         title: "Manually reviewed book",
         author_name: "Unknown Author",
         reading_cycle: 1,
-        finished_at: new Date(2026, 3, 2, 10, 0, 0),
+        finished_at: new Date(Date.UTC(2026, 3, 2, 10, 0, 0)),
         sessions_count: 0,
         pages_read: 0,
         first_session: null,

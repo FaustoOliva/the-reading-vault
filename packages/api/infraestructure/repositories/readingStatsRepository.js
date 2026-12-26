@@ -22,7 +22,7 @@ const FINISHED_CYCLES_CTE = `
     SELECT
       bsh.book_id,
       bsh.reading_cycle,
-      MIN(bsh.created_at) AS finished_at
+      MAX(bsh.created_at) AS finished_at
     FROM BookStatusHistory bsh
     INNER JOIN BookStatuses ns ON bsh.new_status_id = ns.id
     WHERE ns.internal_code = 'PENDING_SCORE'
@@ -155,10 +155,9 @@ export class ReadingStatsRepository {
    */
   async getFinishedCycleYears() {
     const query = `
-      SELECT DISTINCT EXTRACT(YEAR FROM (bsh.created_at AT TIME ZONE 'UTC')) AS finish_year
-      FROM BookStatusHistory bsh
-      INNER JOIN BookStatuses ns ON bsh.new_status_id = ns.id
-      WHERE ns.internal_code = 'PENDING_SCORE'
+      ${FINISHED_CYCLES_CTE}
+      SELECT DISTINCT EXTRACT(YEAR FROM (fc.finished_at AT TIME ZONE 'UTC')) AS finish_year
+      FROM finished_cycles fc
       ORDER BY finish_year DESC
     `;
 
