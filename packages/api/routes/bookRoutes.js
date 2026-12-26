@@ -49,6 +49,15 @@ export default function bookRoutes(getController) {
   );
 
   /**
+   * GET /books/:id/cover
+   * Returns the stored cover image for a book
+   * Params: id (number)
+   */
+  router.get("/books/:id/cover", (req, res, next) =>
+    getController(BooksController).getBookCover(req, res, next),
+  );
+
+  /**
    * PUT /books/:id
    * Updates book metadata (title, totalPages, score, comment)
    * Params: id (number)

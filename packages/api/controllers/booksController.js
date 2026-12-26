@@ -138,6 +138,7 @@ export class BooksController {
     requestReviewService,
     createBookService,
     getBookReadingStatsService,
+    getBookCoverService,
   ) {
     this.getBooksService = getBooksService;
     this.getBookByIdService = getBookByIdService;
@@ -147,6 +148,7 @@ export class BooksController {
     this.requestReviewService = requestReviewService;
     this.createBookService = createBookService;
     this.getBookReadingStatsService = getBookReadingStatsService;
+    this.getBookCoverService = getBookCoverService;
   }
 
   /**
@@ -241,6 +243,28 @@ export class BooksController {
       next(error);
     }
   }
+  /**
+   * GET /books/:id/cover
+   * Returns the stored cover image for a book
+   */
+  async getBookCover(req, res, next) {
+    try {
+      // Validate book ID
+      const bookId = z.coerce.number().int().positive().parse(req.params.id);
+
+      // Execute use case
+      const cover = await this.getBookCoverService.execute(bookId);
+
+      res.status(200);
+      res.setHeader("Content-Type", cover.contentType);
+      res.setHeader("Cache-Control", "no-store");
+      res.send(cover.buffer);
+    } catch (error) {
+      // Forward to global error middleware
+      next(error);
+    }
+  }
+
   /**
    * PUT /books/:id
    * Updates book metadata (title, totalPages, score, comment)
