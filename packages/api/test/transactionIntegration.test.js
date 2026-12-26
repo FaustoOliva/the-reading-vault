@@ -15,6 +15,7 @@
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { LogReadingSessionService } from "../services/logReadingSessionService.js";
+import { UpdateReadingSessionService } from "../services/updateReadingSessionService.js";
 import { Book } from "../models/Book.js";
 import { BookStatus } from "@reading-vault/common";
 import { ReadingSession } from "../models/ReadingSession.js";
@@ -445,5 +446,153 @@ describe("Transaction Integration Tests", () => {
       expect(databaseHarness.state.commits).toBe(1);
       expect(databaseHarness.state.rollbacks).toBe(1);
     });
+  });
+});
+
+describe("UpdateReadingSessionService Transaction Integration", () => {
+  let harness;
+  let bookRepository;
+  let readingSessionRepository;
+  let bookStatusHistoryRepository;
+  let service;
+
+  const buildBook = (overrides = {}) =>
+    new Book({
+      id: 1,
+      title: "Test Book",
+      totalPages: 300,
+      status: BookStatus.READING,
+      currentReadingCycle: 1,
+      ...overrides,
+    });
+
+  const buildSession = (overrides = {}) =>
+    new ReadingSession({
+      id: 7,
+      bookId: 1,
+      readingCycle: 1,
+      pagesRead: 80,
+      occurredAt: new Date("2026-01-10T10:00:00Z"),
+      createdAt: new Date("2026-01-10T10:00:00Z"),
+      ...overrides,
+    });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    harness = createTransactionalClient();
+
+    bookRepository = {
+      getById: vi.fn(async () => buildBook()),
+      updateStatus: vi.fn(async () => {}),
+    };
+    readingSessionRepository = {
+      getById: vi.fn(async () => buildSession()),
+      getTotalPagesInCycleExcludingSession: vi.fn(async () => 100),
+      update: vi.fn(async (session) => session),
+    };
+    bookStatusHistoryRepository = {
+      create: vi.fn(async () => {}),
+    };
+
+    service = new UpdateReadingSessionService(
+      harness.client,
+      bookRepository,
+      readingSessionRepository,
+      bookStatusHistoryRepository,
+    );
+  });
+
+  it("rolls back when the session update times out", async () => {
+    const timeoutError = new Error("Timeout");
+    timeoutError.code = "ETIMEOUT";
+    readingSessionRepository.update.mockRejectedValueOnce(timeoutError);
+
+    await expect(service.execute(7, { pagesRead: 40 })).rejects.toThrow(
+      timeoutError,
+    );
+
+    expect(harness.state.transactionCount).toBe(1);
+    expect(harness.state.rollbacks).toBe(1);
+    expect(harness.state.commits).toBe(0);
+  });
+
+  it("rolls back the session update when the book status update deadlocks", async () => {
+    readingSessionRepository.getTotalPagesInCycleExcludingSession.mockResolvedValueOnce(
+      290,
+    );
+    const deadlockError = new Error("Transaction deadlock");
+    deadlockError.code = "40P01";
+    bookRepository.updateStatus.mockRejectedValueOnce(deadlockError);
+
+    await expect(service.execute(7, { pagesRead: 10 })).rejects.toThrow(
+      deadlockError,
+    );
+
+    expect(readingSessionRepository.update).toHaveBeenCalledTimes(1);
+    expect(bookStatusHistoryRepository.create).not.toHaveBeenCalled();
+    expect(harness.state.transactionCount).toBe(1);
+    expect(harness.state.rollbacks).toBe(1);
+    expect(harness.state.commits).toBe(0);
+  });
+
+  it("rolls back all writes when the status history insert hits a lock timeout", async () => {
+    readingSessionRepository.getTotalPagesInCycleExcludingSession.mockResolvedValueOnce(
+      290,
+    );
+    const lockTimeoutError = new Error("Lock timeout");
+    lockTimeoutError.code = "55P03";
+    bookStatusHistoryRepository.create.mockRejectedValueOnce(lockTimeoutError);
+
+    await expect(service.execute(7, { pagesRead: 10 })).rejects.toThrow(
+      lockTimeoutError,
+    );
+
+    expect(readingSessionRepository.update).toHaveBeenCalledTimes(1);
+    expect(bookRepository.updateStatus).toHaveBeenCalledTimes(1);
+    expect(harness.state.transactionCount).toBe(1);
+    expect(harness.state.rollbacks).toBe(1);
+    expect(harness.state.commits).toBe(0);
+  });
+
+  it("never commits when rollback fails after a write error", async () => {
+    const failingHarness = createTransactionalClient({
+      rollbackError: new Error("Rollback failed"),
+    });
+    const failingService = new UpdateReadingSessionService(
+      failingHarness.client,
+      bookRepository,
+      readingSessionRepository,
+      bookStatusHistoryRepository,
+    );
+    readingSessionRepository.update.mockRejectedValueOnce(
+      new Error("Operation failed"),
+    );
+
+    await expect(failingService.execute(7, { pagesRead: 40 })).rejects.toThrow(
+      "Rollback failed",
+    );
+
+    expect(failingHarness.state.transactionCount).toBe(1);
+    expect(failingHarness.state.rollbacks).toBe(1);
+    expect(failingHarness.state.commits).toBe(0);
+  });
+
+  it("handles concurrent edits where one conflicts with a lock timeout", async () => {
+    const conflictError = new Error("Resource locked by another transaction");
+    conflictError.code = "55P03";
+    readingSessionRepository.update
+      .mockImplementationOnce(async (session) => session)
+      .mockRejectedValueOnce(conflictError);
+
+    const results = await Promise.allSettled([
+      service.execute(7, { pagesRead: 40 }),
+      service.execute(7, { pagesRead: 50 }),
+    ]);
+
+    expect(results[0].status).toBe("fulfilled");
+    expect(results[1].status).toBe("rejected");
+    expect(harness.state.transactionCount).toBe(2);
+    expect(harness.state.commits).toBe(1);
+    expect(harness.state.rollbacks).toBe(1);
   });
 });
