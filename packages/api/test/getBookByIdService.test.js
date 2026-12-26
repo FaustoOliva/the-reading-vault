@@ -526,6 +526,59 @@ describe("GetBookByIdService", () => {
       expect(result.current_cycle_stats.velocity).toBe(50); // 50 pages / 1 day
     });
 
+    it("should count calendar days regardless of session time of day", async () => {
+      // Arrange
+      const bookId = 1;
+      const mockBook = new Book({
+        id: 1,
+        title: "Timed Sessions",
+        isbn: "1234567890123",
+        authorId: 1,
+        authorName: "Test Author",
+        authorNationality: "Test Country",
+        totalPages: 300,
+        status: BookStatus.READING,
+        currentReadingCycle: 1,
+        score: null,
+        comment: null,
+      });
+
+      const firstSession = new Date("2026-01-01T10:00:00.000Z");
+      const lastSession = new Date("2026-01-03T20:00:00.000Z");
+      const mockCurrentCycleStats = {
+        sessions_count: 2,
+        pages_read: 150,
+        first_session_date: firstSession,
+        last_session_date: lastSession,
+      };
+
+      const mockCycleHistory = [
+        {
+          cycle_number: 1,
+          sessions_count: 2,
+          total_pages_read: 150,
+          first_session: firstSession,
+          last_session: lastSession,
+        },
+      ];
+
+      mockBookRepository.getById.mockResolvedValue(mockBook);
+      mockReadingSessionRepository.getCurrentCycleStats.mockResolvedValue(
+        mockCurrentCycleStats,
+      );
+      mockReadingSessionRepository.getCycleHistory.mockResolvedValue(
+        mockCycleHistory,
+      );
+
+      // Act
+      const result = await service.execute(bookId);
+
+      // Assert: both views must report 3 inclusive calendar days, not 4
+      expect(result.current_cycle_stats.days_elapsed).toBe(3);
+      expect(result.current_cycle_stats.velocity).toBe(50);
+      expect(result.reading_cycles[0].duration_days).toBe(3);
+    });
+
     it("should not calculate estimated completion when all pages are read", async () => {
       // Arrange
       const bookId = 1;

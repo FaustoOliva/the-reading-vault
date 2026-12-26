@@ -16,6 +16,7 @@
  */
 
 import { NotFoundError } from "../errors/http/NotFoundError.js";
+import { ReadingCycleDuration } from "../models/ReadingCycleDuration.js";
 
 export class GetBookByIdService {
   constructor(bookRepository, readingSessionRepository) {
@@ -108,8 +109,10 @@ export class GetBookByIdService {
     if (stats.first_session_date && stats.last_session_date) {
       const firstDate = new Date(stats.first_session_date);
       const lastDate = new Date(stats.last_session_date);
-      days_elapsed =
-        Math.ceil((lastDate - firstDate) / (1000 * 60 * 60 * 24)) + 1;
+      days_elapsed = ReadingCycleDuration.countInclusiveDays(
+        firstDate,
+        lastDate,
+      );
 
       // Calculate velocity (pages/day)
       if (days_elapsed > 0 && stats.pages_read > 0) {
@@ -161,7 +164,10 @@ export class GetBookByIdService {
       total_pages_read: cycle.total_pages_read,
       first_session: cycle.first_session,
       last_session: cycle.last_session,
-      duration_days: cycle.duration_days + 1, // +1 to include both first and last day
+      duration_days: ReadingCycleDuration.countInclusiveDays(
+        cycle.first_session,
+        cycle.last_session,
+      ),
     }));
   }
 

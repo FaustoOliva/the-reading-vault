@@ -14,19 +14,7 @@
  *   zero days or an invented velocity
  */
 
-const MILLISECONDS_PER_DAY = 1000 * 60 * 60 * 24;
-
-/**
- * Normalize a date to its calendar day so day counting ignores clock time
- * and daylight-saving offsets.
- * @param {Date|string} value
- * @returns {number}
- */
-function toCalendarDayTime(value) {
-  const date = value instanceof Date ? value : new Date(value);
-
-  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
-}
+import { ReadingCycleDuration } from "./ReadingCycleDuration.js";
 
 export class ReadingCycleSummary {
   constructor({
@@ -75,10 +63,7 @@ export class ReadingCycleSummary {
    * @returns {number}
    */
   static calculateDays(firstSession, lastSession) {
-    const elapsed =
-      toCalendarDayTime(lastSession) - toCalendarDayTime(firstSession);
-
-    return Math.max(1, Math.round(elapsed / MILLISECONDS_PER_DAY) + 1);
+    return ReadingCycleDuration.countInclusiveDays(firstSession, lastSession);
   }
 
   /**

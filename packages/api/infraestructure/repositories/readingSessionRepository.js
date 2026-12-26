@@ -206,8 +206,7 @@ export class ReadingSessionRepository {
         COUNT(*) as sessions_count,
         SUM(pages_read) as total_pages_read,
         MIN(occurred_at) as first_session,
-        MAX(occurred_at) as last_session,
-        ((MAX(occurred_at) AT TIME ZONE 'UTC')::date - (MIN(occurred_at) AT TIME ZONE 'UTC')::date) as duration_days
+        MAX(occurred_at) as last_session
       FROM ReadingSessions
       WHERE book_id = @bookId
       GROUP BY reading_cycle
@@ -307,8 +306,7 @@ export class ReadingSessionRepository {
         MIN(occurred_at) as "firstSession",
         MAX(occurred_at) as "lastSession",
         SUM(pages_read) as "totalPages",
-        COUNT(*) as sessions,
-        ((MAX(occurred_at) AT TIME ZONE 'UTC')::date - (MIN(occurred_at) AT TIME ZONE 'UTC')::date) + 1 as "durationDays"
+        COUNT(*) as sessions
       FROM ReadingSessions
       WHERE book_id = @bookId
       GROUP BY reading_cycle

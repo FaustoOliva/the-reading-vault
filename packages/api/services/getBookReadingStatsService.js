@@ -15,6 +15,7 @@
  */
 
 import { NotFoundError } from "../errors/index.js";
+import { ReadingCycleDuration } from "../models/ReadingCycleDuration.js";
 
 export class GetBookReadingStatsService {
   constructor(
@@ -103,7 +104,10 @@ export class GetBookReadingStatsService {
       };
     }
 
-    const daysElapsed = currentCycleData.durationDays;
+    const daysElapsed = ReadingCycleDuration.countInclusiveDays(
+      currentCycleData.firstSession,
+      currentCycleData.lastSession,
+    );
     const velocity =
       daysElapsed > 0 ? currentCycleData.totalPages / daysElapsed : null;
 
@@ -149,8 +153,11 @@ export class GetBookReadingStatsService {
    * @private
    */
   _buildCycleHistoryEntry(cycle, statusHistory) {
-    const velocity =
-      cycle.durationDays > 0 ? cycle.totalPages / cycle.durationDays : 0;
+    const durationDays = ReadingCycleDuration.countInclusiveDays(
+      cycle.firstSession,
+      cycle.lastSession,
+    );
+    const velocity = durationDays > 0 ? cycle.totalPages / durationDays : 0;
 
     // Find completion date for this cycle
     const completionTransition = statusHistory.find(
@@ -167,7 +174,7 @@ export class GetBookReadingStatsService {
       sessions_count: cycle.sessions,
       first_session: cycle.firstSession,
       last_session: cycle.lastSession,
-      duration_days: cycle.durationDays,
+      duration_days: durationDays,
       average_velocity: Math.round(velocity * 10) / 10,
       completed: !!completionTransition,
       completion_date: completionTransition
