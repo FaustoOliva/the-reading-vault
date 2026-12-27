@@ -1,0 +1,73 @@
+---
+name: supabase-postgres-best-practices
+description: Use for PostgreSQL queries, schemas, migrations, indexes, locking, or query performance in The Reading Vault. Includes Supabase's PostgreSQL reference and local migration runner constraints.
+license: MIT
+metadata:
+  author: supabase
+  upstream: https://github.com/supabase/agent-skills/tree/c9be0e931b7930f7d02126d04774d904c381e7d7/skills/supabase-postgres-best-practices
+  version: "1.1.1"
+  organization: Supabase
+  date: January 2026
+  abstract: Comprehensive Postgres performance optimization guide for developers using Supabase and Postgres. Contains performance rules across 8 categories, prioritized by impact from critical (query performance, connection management) to incremental (advanced features). Each rule includes detailed explanations, incorrect vs. correct SQL examples, query plan analysis, and specific performance metrics to guide automated optimization and code generation.
+---
+
+# Supabase Postgres Best Practices
+
+Comprehensive performance optimization guide for Postgres, maintained by Supabase. Contains rules across 8 categories, prioritized by impact to guide automated query optimization and schema design.
+
+## Reading Vault Integration
+
+- Apply the PostgreSQL guidance to the project's `pg` adapter. Follow the [repository](../../../.github/skills/api-repositories/SKILL.md) and [transaction](../../../.github/skills/api-transactions/SKILL.md) conventions for query placement and transaction ownership. Treat Supabase platform examples as optional references.
+- The [active migration runner](../../../packages/api/infraestructure/database/postgres/run.js) reads SQL files beside itself in lexical order and tracks each file in `schema_migrations`. The separate `database/migrations/` directory is outside its scan. Confirm the migration path before proposing SQL and preserve previously applied files.
+- The runner wraps each file in a transaction. Flag operations that require execution outside a transaction, such as `CREATE INDEX CONCURRENTLY`, when proposing a migration. Follow [AGENTS.md](../../../AGENTS.md) for schema decisions and use a confirmed development database for authorized verification.
+
+## When to Apply
+
+Reference these guidelines when:
+
+- Writing SQL queries or designing schemas
+- Implementing indexes or query optimization
+- Reviewing database performance issues
+- Configuring connection pooling or scaling
+- Optimizing for Postgres-specific features
+- Working with Row-Level Security (RLS)
+
+## Rule Categories by Priority
+
+| Priority | Category                 | Impact      | Prefix      |
+| -------- | ------------------------ | ----------- | ----------- |
+| 1        | Query Performance        | CRITICAL    | `query-`    |
+| 2        | Connection Management    | CRITICAL    | `conn-`     |
+| 3        | Security & RLS           | CRITICAL    | `security-` |
+| 4        | Schema Design            | HIGH        | `schema-`   |
+| 5        | Concurrency & Locking    | MEDIUM-HIGH | `lock-`     |
+| 6        | Data Access Patterns     | MEDIUM      | `data-`     |
+| 7        | Monitoring & Diagnostics | LOW-MEDIUM  | `monitor-`  |
+| 8        | Advanced Features        | LOW         | `advanced-` |
+
+## How to Use
+
+Read individual rule files for detailed explanations and SQL examples:
+
+```
+references/query-missing-indexes.md
+references/query-partial-indexes.md
+references/_sections.md
+```
+
+Each rule file contains:
+
+- Brief explanation of why it matters
+- Incorrect SQL example with explanation
+- Correct SQL example with explanation
+- Optional EXPLAIN output or metrics
+- Additional context and references
+- Supabase-specific notes (when applicable)
+
+## References
+
+- https://www.postgresql.org/docs/current/
+- https://supabase.com/docs
+- https://wiki.postgresql.org/wiki/Performance_Optimization
+- https://supabase.com/docs/guides/database/overview
+- https://supabase.com/docs/guides/auth/row-level-security
