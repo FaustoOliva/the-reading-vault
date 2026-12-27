@@ -7,11 +7,13 @@ import bookTypesRoutes from "./bookTypesRoutes.js";
 import genreRoutes from "./genreRoutes.js";
 import kpiRoutes from "./kpiRoutes.js";
 import aiRoutes from "./aiRoutes.js";
+import readingRouteRoutes from "./readingRouteRoutes.js";
 
 const routes = [
   healthCheckRoutes,
   bookRoutes,
   readingSessionRoutes,
+  readingRouteRoutes,
   authorRoutes,
   countryRoutes,
   bookTypesRoutes,

@@ -30,6 +30,11 @@ import {
   scoreOptionalSchema,
   synopsisOptionalSchema,
   titleSchema,
+  readingRouteNameSchema,
+  readingRouteYearSchema,
+  readingRouteMonthSchema,
+  readingRoutePositionSchema,
+  readingRouteNoteSchema,
 } from "@reading-vault/common";
 import { AppError } from "../../errors/index.js";
 
@@ -170,6 +175,75 @@ const updateReadingSessionInputSchema = z
     { message: "Provide at least one of pagesRead or occurredAt." },
   );
 
+const getReadingRouteInputSchema = z
+  .object({
+    routeId: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .describe(
+        "Route id returned by get_reading_route or create_reading_route",
+      ),
+    year: readingRouteYearSchema
+      .optional()
+      .describe("Year of the active route to fetch when routeId is omitted"),
+  })
+  .strict();
+
+const createReadingRouteInputSchema = z
+  .object({
+    name: readingRouteNameSchema.describe("Name of the reading route"),
+    year: readingRouteYearSchema.describe("Year the route is planned for"),
+  })
+  .strict();
+
+const addReadingRouteItemInputSchema = z
+  .object({
+    routeId: z.number().int().positive(),
+    bookId: z.number().int().positive().describe("Book id from search_books"),
+    plannedMonth: readingRouteMonthSchema.describe("Month number 1-12"),
+    position: readingRoutePositionSchema
+      .optional()
+      .describe("Order within the month; appended when omitted"),
+    note: readingRouteNoteSchema.optional(),
+    skipped: z.boolean().optional(),
+  })
+  .strict();
+
+const updateReadingRouteItemInputSchema = z
+  .object({
+    itemId: z
+      .number()
+      .int()
+      .positive()
+      .describe(
+        "Item id returned by get_reading_route or add_reading_route_item",
+      ),
+    plannedMonth: readingRouteMonthSchema.optional(),
+    position: readingRoutePositionSchema.optional(),
+    note: readingRouteNoteSchema.nullable().optional(),
+    skipped: z.boolean().optional(),
+  })
+  .strict()
+  .refine(
+    (input) =>
+      input.plannedMonth !== undefined ||
+      input.position !== undefined ||
+      input.note !== undefined ||
+      input.skipped !== undefined,
+    {
+      message:
+        "Provide at least one of plannedMonth, position, note or skipped.",
+    },
+  );
+
+const removeReadingRouteItemInputSchema = z
+  .object({
+    itemId: z.number().int().positive(),
+  })
+  .strict();
+
 /**
  * Build a successful tool result
  * @param payload - Serializable payload
@@ -252,6 +326,11 @@ export function registerReadingTools(
     updateReadingSessionService,
     getBookReadingSessionsService,
     updateBookService,
+    getReadingRouteService,
+    createReadingRouteService,
+    addReadingRouteItemService,
+    updateReadingRouteItemService,
+    removeReadingRouteItemService,
   },
 ) {
   server.registerTool(
@@ -423,6 +502,107 @@ export function registerReadingTools(
         });
       } catch (error) {
         return toToolError("update_book_total_pages", error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_reading_route",
+    {
+      description:
+        "Read a reading route with its planned books and derived progress. Without arguments returns the latest active route; pass year for a specific year or routeId for an archived route. Item state and pages come from the linked book and its reading sessions.",
+      inputSchema: getReadingRouteInputSchema,
+    },
+    async ({ routeId, year }) => {
+      try {
+        const route = await getReadingRouteService.execute({ routeId, year });
+
+        return toTextResult({ route: route ? route.toJSON() : null });
+      } catch (error) {
+        return toToolError("get_reading_route", error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "create_reading_route",
+    {
+      description:
+        "Create an ACTIVE reading route for a year. Only one active route is allowed per year. Then add books with add_reading_route_item using bookId values from search_books.",
+      inputSchema: createReadingRouteInputSchema,
+    },
+    async ({ name, year }) => {
+      try {
+        const route = await createReadingRouteService.execute({ name, year });
+
+        return toTextResult({ route: route.toJSON() });
+      } catch (error) {
+        return toToolError("create_reading_route", error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "add_reading_route_item",
+    {
+      description:
+        "Add an existing book to a reading route for a planned month (1-12). Optionally set order within the month, a short note on why it is there, or mark it skipped. A book can appear only once per route.",
+      inputSchema: addReadingRouteItemInputSchema,
+    },
+    async ({ routeId, bookId, plannedMonth, position, note, skipped }) => {
+      try {
+        const item = await addReadingRouteItemService.execute(routeId, {
+          bookId,
+          plannedMonth,
+          position,
+          note,
+          skipped,
+        });
+
+        return toTextResult({ item: item.toJSON() });
+      } catch (error) {
+        return toToolError("add_reading_route_item", error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "update_reading_route_item",
+    {
+      description:
+        "Reschedule, reorder, annotate or skip an item in a reading route. Provide at least one of plannedMonth, position, note (null clears it) or skipped.",
+      inputSchema: updateReadingRouteItemInputSchema,
+    },
+    async ({ itemId, plannedMonth, position, note, skipped }) => {
+      try {
+        const item = await updateReadingRouteItemService.execute(itemId, {
+          plannedMonth,
+          position,
+          note,
+          skipped,
+        });
+
+        return toTextResult({ item: item.toJSON() });
+      } catch (error) {
+        return toToolError("update_reading_route_item", error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "remove_reading_route_item",
+    {
+      description:
+        "Remove a book from its reading route. The book itself and its reading sessions are untouched.",
+      inputSchema: removeReadingRouteItemInputSchema,
+    },
+    async ({ itemId }) => {
+      try {
+        const result = await removeReadingRouteItemService.execute(itemId);
+
+        return toTextResult({ removed: true, itemId: result.id });
+      } catch (error) {
+        return toToolError("remove_reading_route_item", error);
       }
     },
   );

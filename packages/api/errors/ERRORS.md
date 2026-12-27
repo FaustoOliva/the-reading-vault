@@ -69,6 +69,15 @@ import {
 | NotFoundError   | 404  | Resource does not exist                 |
 | ConflictError   | 409  | Duplicate resource or state conflict    |
 
+### Domain Errors (Reading Routes)
+
+Reading Routes add two domain errors under `errors/domain/`, both extending `AppError` with status 409:
+
+| Error Class                 | Code | Trigger                                                      |
+| --------------------------- | ---- | ------------------------------------------------------------ |
+| `ReadingRouteArchivedError` | 409  | Adding, updating or removing an item in an ARCHIVED route    |
+| `DuplicateRouteBookError`   | 409  | Adding a book that already belongs to the same reading route |
+
 ---
 
 ## Usage Examples

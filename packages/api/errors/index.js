@@ -19,6 +19,8 @@ export { InvalidStateTransitionError } from "./domain/InvalidStateTransitionErro
 export { MissingScoreError } from "./domain/MissingScoreError.js";
 export { ImmutableSessionError } from "./domain/ImmutableSessionError.js";
 export { InsufficientPagesError } from "./domain/InsufficientPagesError.js";
+export { ReadingRouteArchivedError } from "./domain/ReadingRouteArchivedError.js";
+export { DuplicateRouteBookError } from "./domain/DuplicateRouteBookError.js";
 export {
   OpenAIUnavailableError,
   OpenAITimeoutError,

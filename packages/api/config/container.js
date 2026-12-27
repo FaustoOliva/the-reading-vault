@@ -12,6 +12,7 @@ import { BookTypesController } from "../controllers/bookTypesController.js";
 import { GenresController } from "../controllers/genresController.js";
 import { KpiController } from "../controllers/kpiController.js";
 import { AIController } from "../controllers/aiController.js";
+import { ReadingRoutesController } from "../controllers/readingRoutesController.js";
 import { PostgresClient } from "../infraestructure/database/postgresClient.js";
 import { DatabaseRepository } from "../infraestructure/database/DatabaseRepository.js";
 import { BookRepository } from "../infraestructure/repositories/bookRepository.js";
@@ -22,6 +23,7 @@ import { GenresRepository } from "../infraestructure/repositories/genresReposito
 import { ReadingSessionRepository } from "../infraestructure/repositories/readingSessionRepository.js";
 import { BookStatusHistoryRepository } from "../infraestructure/repositories/bookStatusHistoryRepository.js";
 import { ReadingStatsRepository } from "../infraestructure/repositories/readingStatsRepository.js";
+import { ReadingRouteRepository } from "../infraestructure/repositories/readingRouteRepository.js";
 import { AIContextRepository } from "../infraestructure/repositories/aiContextRepository.js";
 import { OpenAIClient } from "../infraestructure/ai/openAIClient.js";
 import { BookCoverStorage } from "../infraestructure/bookCoverStorage.js";
@@ -49,6 +51,12 @@ import { RecommendBooksService } from "../services/recommendBooksService.js";
 import { AnalyzeBookSynergyService } from "../services/analyzeBookSynergyService.js";
 import { AnalyzeAuthorSynergyService } from "../services/analyzeAuthorSynergyService.js";
 import { RecommendBooksByFavoriteAuthorsService } from "../services/recommendBooksByFavoriteAuthorsService.js";
+import { CreateReadingRouteService } from "../services/createReadingRouteService.js";
+import { GetReadingRouteService } from "../services/getReadingRouteService.js";
+import { UpdateReadingRouteService } from "../services/updateReadingRouteService.js";
+import { AddReadingRouteItemService } from "../services/addReadingRouteItemService.js";
+import { UpdateReadingRouteItemService } from "../services/updateReadingRouteItemService.js";
+import { RemoveReadingRouteItemService } from "../services/removeReadingRouteItemService.js";
 import { config } from "./env.js";
 
 export class DIContainer {
@@ -84,6 +92,7 @@ export class DIContainer {
       databaseClient,
     );
     const readingStatsRepository = new ReadingStatsRepository(databaseClient);
+    const readingRouteRepository = new ReadingRouteRepository(databaseClient);
     const bookCoverStorage = new BookCoverStorage();
 
     this.instances.set("bookCoverStorage", bookCoverStorage);
@@ -99,6 +108,7 @@ export class DIContainer {
       bookStatusHistoryRepository,
     );
     this.instances.set("readingStatsRepository", readingStatsRepository);
+    this.instances.set("readingRouteRepository", readingRouteRepository);
 
     // AI Infrastructure
     const openAIClient = new OpenAIClient(config.openai);
@@ -128,6 +138,7 @@ export class DIContainer {
       "bookStatusHistoryRepository",
     );
     const readingStatsRepository = this.instances.get("readingStatsRepository");
+    const readingRouteRepository = this.instances.get("readingRouteRepository");
     const bookCoverStorage = this.instances.get("bookCoverStorage");
     const aiContextRepository = this.instances.get("aiContextRepository");
     const openAIClient = this.instances.get("openAIClient");
@@ -232,6 +243,31 @@ export class DIContainer {
         bookRepository,
       );
 
+    const createReadingRouteService = new CreateReadingRouteService(
+      databaseClient,
+      readingRouteRepository,
+    );
+    const getReadingRouteService = new GetReadingRouteService(
+      readingRouteRepository,
+    );
+    const updateReadingRouteService = new UpdateReadingRouteService(
+      databaseClient,
+      readingRouteRepository,
+    );
+    const addReadingRouteItemService = new AddReadingRouteItemService(
+      databaseClient,
+      readingRouteRepository,
+      bookRepository,
+    );
+    const updateReadingRouteItemService = new UpdateReadingRouteItemService(
+      databaseClient,
+      readingRouteRepository,
+    );
+    const removeReadingRouteItemService = new RemoveReadingRouteItemService(
+      databaseClient,
+      readingRouteRepository,
+    );
+
     // Inject getReaderProfileService into services that need it
     reviewBookService.getReaderProfileService = getReaderProfileService;
 
@@ -283,6 +319,21 @@ export class DIContainer {
       "recommendBooksByFavoriteAuthorsService",
       recommendBooksByFavoriteAuthorsService,
     );
+    this.instances.set("createReadingRouteService", createReadingRouteService);
+    this.instances.set("getReadingRouteService", getReadingRouteService);
+    this.instances.set("updateReadingRouteService", updateReadingRouteService);
+    this.instances.set(
+      "addReadingRouteItemService",
+      addReadingRouteItemService,
+    );
+    this.instances.set(
+      "updateReadingRouteItemService",
+      updateReadingRouteItemService,
+    );
+    this.instances.set(
+      "removeReadingRouteItemService",
+      removeReadingRouteItemService,
+    );
   }
 
   /**
@@ -328,6 +379,22 @@ export class DIContainer {
     );
     const recommendBooksByFavoriteAuthorsService = this.instances.get(
       "recommendBooksByFavoriteAuthorsService",
+    );
+    const getReadingRouteService = this.instances.get("getReadingRouteService");
+    const createReadingRouteService = this.instances.get(
+      "createReadingRouteService",
+    );
+    const updateReadingRouteService = this.instances.get(
+      "updateReadingRouteService",
+    );
+    const addReadingRouteItemService = this.instances.get(
+      "addReadingRouteItemService",
+    );
+    const updateReadingRouteItemService = this.instances.get(
+      "updateReadingRouteItemService",
+    );
+    const removeReadingRouteItemService = this.instances.get(
+      "removeReadingRouteItemService",
     );
 
     const databaseClient = this.instances.get("databaseClient");
@@ -387,6 +454,17 @@ export class DIContainer {
         analyzeBookSynergyService,
         analyzeAuthorSynergyService,
         recommendBooksByFavoriteAuthorsService,
+      ),
+    );
+    this.instances.set(
+      "readingRoutesController",
+      new ReadingRoutesController(
+        getReadingRouteService,
+        createReadingRouteService,
+        updateReadingRouteService,
+        addReadingRouteItemService,
+        updateReadingRouteItemService,
+        removeReadingRouteItemService,
       ),
     );
   }

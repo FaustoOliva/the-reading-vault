@@ -3,6 +3,7 @@
 **Engine:** PostgreSQL 17  
 **Schema source:** `infraestructure/database/postgres/001_schema.sql`  
 **Reference data:** `infraestructure/database/postgres/002_reference_data.sql`  
+**Post-base migrations:** `infraestructure/database/postgres/003_reading_routes.sql`  
 **Migration runner:** `npm run migrate --workspace=api` (tracks applied files in `schema_migrations`)
 
 ## Entity Relationship Diagram (ERD) Concepts
@@ -14,6 +15,8 @@
 - **Books** (1) ---- (N) **BookStatusHistory**
 - **Books** (N) ---- (N) **Genres** via **BookGenres**
 - **ReaderProfiles** (singleton) — aggregates data from Books/Authors/Countries
+- **ReadingRoutes** (1) ---- (N) **ReadingRouteItems**
+- **Books** (1) ---- (N) **ReadingRouteItems**
 
 ## Type Mapping Conventions
 
@@ -138,6 +141,31 @@ Primary key: (`book_id`, `genre_id`)
 - `semantic_summary` provides LLM-generated narrative description
 - Graceful degradation: `semantic_summary` can be `NULL` if OpenAI is unavailable or rate-limited
 
+### 11. ReadingRoutes
+
+| Column       | Type         | Constraints                                                 |
+| :----------- | :----------- | :---------------------------------------------------------- |
+| `id`         | INTEGER      | Primary Key, Identity                                       |
+| `name`       | VARCHAR(150) | NOT NULL                                                    |
+| `year`       | INTEGER      | NOT NULL, CHECK (1000-9999)                                 |
+| `status`     | VARCHAR(20)  | NOT NULL, DEFAULT 'ACTIVE', CHECK IN ('ACTIVE', 'ARCHIVED') |
+| `created_at` | TIMESTAMPTZ  | NOT NULL, DEFAULT `now()`                                   |
+
+### 12. ReadingRouteItems
+
+| Column          | Type        | Constraints                                      |
+| :-------------- | :---------- | :----------------------------------------------- |
+| `id`            | INTEGER     | Primary Key, Identity                            |
+| `route_id`      | INTEGER     | NOT NULL, Foreign Key (ReadingRoutes.id) CASCADE |
+| `book_id`       | INTEGER     | NOT NULL, Foreign Key (Books.id) CASCADE         |
+| `planned_month` | INTEGER     | NOT NULL, CHECK (1-12)                           |
+| `position`      | INTEGER     | NOT NULL, DEFAULT 0, CHECK (>= 0)                |
+| `note`          | TEXT        | NULL                                             |
+| `skipped`       | BOOLEAN     | NOT NULL, DEFAULT false                          |
+| `created_at`    | TIMESTAMPTZ | NOT NULL, DEFAULT `now()`                        |
+
+Constraints: `UNIQUE (route_id, book_id)`; deleting a route cascades to its items; items never duplicate book metadata or reading sessions.
+
 ### Indexes
 
 - `IX_ReadingSessions_BookDate` on `ReadingSessions(book_id, occurred_at)` INCLUDE `(pages_read, reading_cycle)` — optimizes KPI/time-series queries
@@ -149,6 +177,9 @@ Primary key: (`book_id`, `genre_id`)
 - `IX_Books_PublicationYear` on `Books(publication_year)` WHERE `publication_year IS NOT NULL` — partial index for year filtering
 - `IX_Books_BookTypeId` on `Books(book_type_id)` — book type filtering
 - `IX_BookGenres_GenreId` on `BookGenres(genre_id)` — optimizes genre-based lookups
+- `UQ_ReadingRoutes_ActiveYear` on `ReadingRoutes(year)` WHERE `status = 'ACTIVE'` — one active route per year
+- `IX_ReadingRouteItems_RouteMonth` on `ReadingRouteItems(route_id, planned_month, position)` — route timeline queries
+- `IX_ReadingRouteItems_BookId` on `ReadingRouteItems(book_id)` — route lookups by book
 
 ### Initial Status Rows
 
@@ -159,5 +190,7 @@ Primary key: (`book_id`, `genre_id`)
 - `('ABANDONED', 'Abandoned', '#DC3545')`
 
 ## Migration History
+
+The Reading Routes feature was added to PostgreSQL through `postgres/003_reading_routes.sql` and applied by the migration runner (tracked in `schema_migrations`).
 
 The original SQL Server schema (`init.sql` + migrations `002`–`006`) was translated to PostgreSQL in `postgres/001_schema.sql`. Data is loaded from SQL Server with the ETL scripts under `scripts/etl/` (see `docs/DATA_MIGRATION.md`).

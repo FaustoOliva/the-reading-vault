@@ -299,6 +299,212 @@ At least one of `pagesRead` or `occurredAt` must be provided.
 
 ---
 
+### 5.7 CreateReadingRoute
+
+**Description**  
+Creates an ACTIVE yearly reading route. Only one active route is allowed per year.
+
+**Input**
+
+```typescript
+{
+  name: string, // 1-150 chars
+  year: number // 1000-9999
+}
+```
+
+**Output**
+
+- ReadingRoute
+
+**Models Involved**
+
+- ReadingRoute
+
+**Errors**
+
+- ConflictError (an active route already exists for the year)
+
+**Business Rules**
+
+- Route starts in ACTIVE status
+- Only one ACTIVE route per year
+
+**Transactional**
+
+- Yes (ReadingRoutes)
+
+---
+
+### 5.8 UpdateReadingRoute
+
+**Description**  
+Renames and/or archives a reading route.
+
+**Input**
+
+```typescript
+{
+  routeId: number,
+  name?: string,
+  status?: "ACTIVE" | "ARCHIVED"
+}
+```
+
+At least one of `name` or `status` must be provided.
+
+**Output**
+
+- ReadingRoute
+
+**Models Involved**
+
+- ReadingRoute
+
+**Errors**
+
+- NotFoundError
+- ConflictError (reactivation when another active route exists for the year)
+
+**Business Rules**
+
+- Archived routes can be renamed/archived; reactivation is subject to the one ACTIVE route per year rule
+
+**Transactional**
+
+- Yes (ReadingRoutes)
+
+---
+
+### 5.9 AddReadingRouteItem
+
+**Description**  
+Adds an existing book to a reading route for a planned month.
+
+**Input**
+
+```typescript
+{
+  routeId: number,
+  bookId: number,
+  plannedMonth: number, // 1-12
+  position?: number, // >= 0; appended to the month when omitted
+  note?: string, // optional, <= 1000 chars
+  skipped?: boolean
+}
+```
+
+**Output**
+
+- ReadingRouteItem
+
+**Models Involved**
+
+- ReadingRoute
+- ReadingRouteItem
+- Book
+
+**Errors**
+
+- NotFoundError (route or book not found)
+- ReadingRouteArchivedError
+- DuplicateRouteBookError
+
+**Business Rules**
+
+- Route must be ACTIVE
+- Book must exist
+- A book can appear only once per route
+- Position defaults to the next position within the planned month
+
+**Transactional**
+
+- Yes (ReadingRouteItems)
+
+---
+
+### 5.10 UpdateReadingRouteItem
+
+**Description**  
+Reschedules, reorders, annotates or skips an item in a reading route.
+
+**Input**
+
+```typescript
+{
+  itemId: number,
+  plannedMonth?: number,
+  position?: number,
+  note?: string | null,
+  skipped?: boolean
+}
+```
+
+At least one field must be provided; `note: null` clears the note.
+
+**Output**
+
+- ReadingRouteItem
+
+**Models Involved**
+
+- ReadingRoute
+- ReadingRouteItem
+
+**Errors**
+
+- NotFoundError (item or route not found)
+- ReadingRouteArchivedError
+
+**Business Rules**
+
+- Route must be ACTIVE
+- Item state and pages read remain derived from the linked book and its sessions
+
+**Transactional**
+
+- Yes (ReadingRouteItems)
+
+---
+
+### 5.11 RemoveReadingRouteItem
+
+**Description**  
+Removes a book from its reading route without touching the book or its reading sessions.
+
+**Input**
+
+```typescript
+{
+  itemId: number;
+}
+```
+
+**Output**
+
+- `{ id: number, removed: true }`
+
+**Models Involved**
+
+- ReadingRoute
+- ReadingRouteItem
+
+**Errors**
+
+- NotFoundError (item or route not found)
+- ReadingRouteArchivedError
+
+**Business Rules**
+
+- Route must be ACTIVE
+- Deleting a plan item never deletes the book or its sessions
+
+**Transactional**
+
+- Yes (ReadingRouteItems)
+
+---
+
 ## 6. Query Use Cases (Read-Only)
 
 ### 6.1 Standard Query Patterns
@@ -751,7 +957,7 @@ Lists all reading sessions of a single book, newest first, so they can be inspec
 
 ```typescript
 {
-  bookId: number
+  bookId: number;
 }
 ```
 
@@ -771,6 +977,44 @@ Lists all reading sessions of a single book, newest first, so they can be inspec
 **Transactional**
 
 - No (read-only)
+
+---
+
+### 6.8 GetReadingRoute
+
+**Description**  
+Returns a reading route with its planned items and derived progress. Without a route id it returns the active route for a year, or the latest active route when year is omitted.
+
+**Input**
+
+```typescript
+{
+  routeId?: number,
+  year?: number
+}
+```
+
+**Output**
+
+- ReadingRoute (with items and derived progress) or `null` when no active route exists
+
+**Models Involved**
+
+- ReadingRoute
+- ReadingRouteItem
+
+**Errors**
+
+- NotFoundError (when routeId is provided and the route does not exist)
+
+**Transactional**
+
+- No (read-only)
+
+**Business Rules**
+
+- Item states and progress are derived from the linked Books and ReadingSessions
+- The route never duplicates reading progress in the database
 
 ---
 

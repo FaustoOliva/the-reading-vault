@@ -1,6 +1,6 @@
 # 📐 Business Rules & Logic - The Reading Vault
 
-**Version:** 1.2 | **Last Updated:** March 7, 2026 | **Status:** Single Source of Truth
+**Version:** 1.3 | **Last Updated:** December 26, 2026 | **Status:** Single Source of Truth
 
 ---
 
@@ -16,8 +16,9 @@
 8. [State Transition Tables](#state-transition-tables)
 9. [Error Handling & HTTP Responses](#9-error-handling--http-responses)
 10. [Reader Profile & AI Recommendations](#10-reader-profile--ai-recommendations)
-11. [Glossary](#11-glossary)
-12. [Revision History](#12-revision-history)
+11. [Reading Routes](#11-reading-routes)
+12. [Glossary](#12-glossary)
+13. [Revision History](#13-revision-history)
 
 ---
 
@@ -776,7 +777,89 @@ After a successful refresh:
 
 ---
 
-## 11. Glossary
+## 11. Reading Routes
+
+### 11.1 Purpose and Scope
+
+- A Reading Route is a yearly reading plan layered on top of existing Books.
+- The route never copies book metadata and never creates or edits reading sessions; it only stores planning data (planned month, order, optional note and an explicit skip flag).
+- Item state and route progress are derived from the linked book status and its current-cycle reading sessions.
+- MVP scope: manual route management through the HTTP API and MCP tools. AI-generated routes, automatic re-planning and reminders are Phase 2 and are not part of the current use cases.
+
+### 11.2 Reading Route Entity
+
+| Field        | Type      | Constraints             | Notes                        |
+| ------------ | --------- | ----------------------- | ---------------------------- |
+| `id`         | INT       | Primary Key, IDENTITY   | System-generated             |
+| `name`       | String    | Required, Max 150 chars | Displayed as the route title |
+| `year`       | Int       | Required, 1000-9999     | Route planning year          |
+| `status`     | Enum      | `ACTIVE` or `ARCHIVED`  | Default `ACTIVE`             |
+| `created_at` | Timestamp | Server time             | Auto-generated               |
+
+**Rules:**
+
+- Only one `ACTIVE` route is allowed per `year` (partial unique index on the database plus guard in the route services).
+- An `ARCHIVED` route is immutable for item operations: adding, updating or removing items throws `ReadingRouteArchivedError`.
+- Renaming and archiving are allowed through route-level updates; reactivating a route requires that no other active route exists for that year.
+
+### 11.3 Reading Route Item Entity
+
+| Field           | Type                  | Constraints                  | Notes                                                         |
+| --------------- | --------------------- | ---------------------------- | ------------------------------------------------------------- |
+| `id`            | INT                   | Primary Key, IDENTITY        | System-generated                                              |
+| `route_id`      | FK (ReadingRoutes.id) | Required, ON DELETE CASCADE  | Owning route                                                  |
+| `book_id`       | FK (Books.id)         | Required, ON DELETE CASCADE  | Existing book in the library                                  |
+| `planned_month` | Int                   | Required, 1-12               | Target month inside the route year                            |
+| `position`      | Int                   | Required, >= 0               | Order inside the month; appended when omitted                 |
+| `note`          | Text                  | NULL allowed, Max 1000 chars | Optional reason why the book is in the plan; `null` clears it |
+| `skipped`       | Boolean               | NOT NULL, DEFAULT false      | Explicit reader skip flag                                     |
+| `created_at`    | Timestamp             | Server time                  | Auto-generated                                                |
+
+**Rules:**
+
+- A book can appear only once in the same route (`UNIQUE (route_id, book_id)` and `ReadingRoute.ensureBookCanBeAdded` throws `DuplicateRouteBookError`).
+- The book must already exist in the library; adding a missing book throws `NotFoundError`.
+- Updating an item accepts `plannedMonth`, `position`, `note` (nullable) or `skipped`; at least one field is required and validated in the controller.
+
+### 11.4 Derived Item State and Progress
+
+Item states are derived by `ReadingRouteItem.getState()`:
+
+| Condition                                       | Derived state |
+| ----------------------------------------------- | ------------- |
+| `skipped = true`                                | `SKIPPED`     |
+| Linked book status `COMPLETED`                  | `COMPLETED`   |
+| Linked book status `READING` or `PENDING_SCORE` | `READING`     |
+| Linked book status `ABANDONED`                  | `ABANDONED`   |
+| Linked book status `WISH_LIST`                  | `PENDING`     |
+
+Pages read per item are derived by `ReadingRouteItem.getPagesRead()`:
+
+- `SKIPPED` items count as 0 pages.
+- A `COMPLETED` book without session rows in its current cycle counts its full `totalPages` (legacy imports).
+- Otherwise pages are the current-cycle sum from `ReadingSessions`, capped at the book's `totalPages` when present.
+
+Route progress is calculated by `ReadingRoute.getProgress()`:
+
+- `skippedItems` are excluded from `plannedItems`, page totals and state counts.
+- `plannedItems = totalItems - skippedItems`.
+- `completedItems`, `readingItems`, `pendingItems` and `abandonedItems` count non-skipped items by derived state.
+- `totalPages` and `pagesRead` sum non-skipped items.
+- `percentComplete = round(pagesRead / totalPages * 100)` when `totalPages > 0`; otherwise it falls back to `round(completedItems / plannedItems * 100)`.
+- The route never stores progress in the database; reading sessions and book status remain the single source of truth.
+
+### 11.5 Lifecycle Operations
+
+- Create route (`ACTIVE`).
+- Update route: rename and/or archive (`ACTIVE` ↔ `ARCHIVED`, subject to the one-active-route-per-year rule).
+- Add route item: requires an `ACTIVE` route, an existing book and month 1-12; position defaults to the next slot in that month.
+- Update route item: reschedule, reorder, annotate or skip; blocked on archived routes.
+- Remove route item: deletes only the plan item; the book and its reading sessions stay untouched.
+- Query route: by id, or active route for a year (latest active route when year is omitted).
+
+---
+
+## 12. Glossary
 
 | Term               | Definition                                                                    |
 | ------------------ | ----------------------------------------------------------------------------- |
@@ -790,9 +873,10 @@ After a successful refresh:
 
 ---
 
-## 12. Revision History
+## 13. Revision History
 
-| Date         | Version | Changes                                                                                                                                                                                                |
-| ------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Mar 7, 2026  | 1.2     | Added Reader Profile and AI Recommendations rules: minimum threshold (5 completed/abandoned), startup behavior, deferred refresh by pending important events, and removed top_authors_changed trigger. |
-| Jan 20, 2026 | 1.0     | Initial comprehensive SSOT document. Complete coverage of architectures, workflows, KPIs, and validation rules.                                                                                        |
+| Date         | Version | Changes                                                                                                                                                                                                                                                                                               |
+| ------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dec 26, 2026 | 1.3     | Added Reading Routes rules: yearly reading plan over existing Books, ReadingRoute/ReadingRouteItem invariants, derived item states and progress, one ACTIVE route per year, archived route mutation guard, duplicate book guard, and MVP scope (manual planning + MCP; AI route generation excluded). |
+| Mar 7, 2026  | 1.2     | Added Reader Profile and AI Recommendations rules: minimum threshold (5 completed/abandoned), startup behavior, deferred refresh by pending important events, and removed top_authors_changed trigger.                                                                                                |
+| Jan 20, 2026 | 1.0     | Initial comprehensive SSOT document. Complete coverage of architectures, workflows, KPIs, and validation rules.                                                                                                                                                                                       |

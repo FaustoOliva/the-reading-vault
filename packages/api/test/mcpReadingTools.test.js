@@ -22,6 +22,11 @@ describe("registerReadingTools", () => {
   let updateReadingSessionService;
   let getBookReadingSessionsService;
   let updateBookService;
+  let getReadingRouteService;
+  let createReadingRouteService;
+  let addReadingRouteItemService;
+  let updateReadingRouteItemService;
+  let removeReadingRouteItemService;
 
   beforeEach(() => {
     server = createFakeServer();
@@ -33,6 +38,11 @@ describe("registerReadingTools", () => {
     updateReadingSessionService = { execute: vi.fn() };
     getBookReadingSessionsService = { execute: vi.fn() };
     updateBookService = { execute: vi.fn() };
+    getReadingRouteService = { execute: vi.fn() };
+    createReadingRouteService = { execute: vi.fn() };
+    addReadingRouteItemService = { execute: vi.fn() };
+    updateReadingRouteItemService = { execute: vi.fn() };
+    removeReadingRouteItemService = { execute: vi.fn() };
 
     registerReadingTools(server, {
       getBooksService,
@@ -42,17 +52,27 @@ describe("registerReadingTools", () => {
       updateReadingSessionService,
       getBookReadingSessionsService,
       updateBookService,
+      getReadingRouteService,
+      createReadingRouteService,
+      addReadingRouteItemService,
+      updateReadingRouteItemService,
+      removeReadingRouteItemService,
     });
   });
 
   it("registers the narrow reading tool surface", () => {
     expect(Array.from(server.tools.keys()).sort()).toEqual([
+      "add_reading_route_item",
       "create_book",
+      "create_reading_route",
       "get_book_reading_progress",
+      "get_reading_route",
       "list_book_reading_sessions",
       "log_reading_session",
+      "remove_reading_route_item",
       "search_books",
       "update_book_total_pages",
+      "update_reading_route_item",
       "update_reading_session",
     ]);
   });
@@ -384,5 +404,98 @@ describe("registerReadingTools", () => {
         status: "READING",
       }).success,
     ).toBe(false);
+  });
+
+  it("returns the active reading route and forwards lookup arguments", async () => {
+    getReadingRouteService.execute.mockResolvedValue({
+      toJSON: () => ({ id: 1, name: "Route 2027", year: 2027, items: [] }),
+    });
+
+    const result = await server.tools
+      .get("get_reading_route")
+      .handler({ year: 2027 });
+
+    expect(getReadingRouteService.execute).toHaveBeenCalledWith({
+      routeId: undefined,
+      year: 2027,
+    });
+    expect(JSON.parse(result.content[0].text).route).toMatchObject({
+      id: 1,
+      name: "Route 2027",
+    });
+  });
+
+  it("returns null route data when there is no active route", async () => {
+    getReadingRouteService.execute.mockResolvedValue(null);
+
+    const result = await server.tools.get("get_reading_route").handler({});
+
+    expect(JSON.parse(result.content[0].text)).toEqual({ route: null });
+  });
+
+  it("creates a reading route through CreateReadingRouteService", async () => {
+    createReadingRouteService.execute.mockResolvedValue({
+      toJSON: () => ({ id: 2, name: "Route", year: 2027, items: [] }),
+    });
+
+    const result = await server.tools
+      .get("create_reading_route")
+      .handler({ name: "Route", year: 2027 });
+
+    expect(createReadingRouteService.execute).toHaveBeenCalledWith({
+      name: "Route",
+      year: 2027,
+    });
+    expect(JSON.parse(result.content[0].text).route.id).toBe(2);
+  });
+
+  it("adds a book to a route and returns the created item", async () => {
+    addReadingRouteItemService.execute.mockResolvedValue({
+      toJSON: () => ({ id: 9, bookId: 10, plannedMonth: 2 }),
+    });
+
+    const result = await server.tools
+      .get("add_reading_route_item")
+      .handler({ routeId: 1, bookId: 10, plannedMonth: 2 });
+
+    expect(addReadingRouteItemService.execute).toHaveBeenCalledWith(1, {
+      bookId: 10,
+      plannedMonth: 2,
+      position: undefined,
+      note: undefined,
+      skipped: undefined,
+    });
+    expect(JSON.parse(result.content[0].text).item.id).toBe(9);
+  });
+
+  it("validates reading route item updates before calling the service", () => {
+    const { inputSchema } = server.tools.get(
+      "update_reading_route_item",
+    ).config;
+
+    expect(inputSchema.safeParse({ itemId: 9, skipped: true }).success).toBe(
+      true,
+    );
+    expect(inputSchema.safeParse({ itemId: 9, plannedMonth: 13 }).success).toBe(
+      false,
+    );
+    expect(inputSchema.safeParse({ itemId: 9 }).success).toBe(false);
+    expect(
+      inputSchema.safeParse({ itemId: 9, skipped: true, routeId: 1 }).success,
+    ).toBe(false);
+  });
+
+  it("removes a route item and reports it", async () => {
+    removeReadingRouteItemService.execute.mockResolvedValue({ id: 9 });
+
+    const result = await server.tools
+      .get("remove_reading_route_item")
+      .handler({ itemId: 9 });
+
+    expect(removeReadingRouteItemService.execute).toHaveBeenCalledWith(9);
+    expect(JSON.parse(result.content[0].text)).toEqual({
+      removed: true,
+      itemId: 9,
+    });
   });
 });

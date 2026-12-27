@@ -77,6 +77,19 @@ async function main() {
       "getBookReadingSessionsService",
     ),
     updateBookService: container.getService("updateBookService"),
+    getReadingRouteService: container.getService("getReadingRouteService"),
+    createReadingRouteService: container.getService(
+      "createReadingRouteService",
+    ),
+    addReadingRouteItemService: container.getService(
+      "addReadingRouteItemService",
+    ),
+    updateReadingRouteItemService: container.getService(
+      "updateReadingRouteItemService",
+    ),
+    removeReadingRouteItemService: container.getService(
+      "removeReadingRouteItemService",
+    ),
   });
 
   const transport = new StdioServerTransport();
