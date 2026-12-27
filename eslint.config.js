@@ -24,6 +24,7 @@ export default [
       "**/dist/**",
       "**/build/**",
       "**/coverage/**",
+      ".agents/skills/impeccable/**", // Third-party skill distribution
       "packages/mobile/**", // Mobile has its own eslint config
     ],
   },

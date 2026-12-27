@@ -1,0 +1,2 @@
+# The Impeccable shell launcher requires LF, including in Git Bash on Windows.
+.agents/skills/impeccable/scripts/impeccable text eol=lf
