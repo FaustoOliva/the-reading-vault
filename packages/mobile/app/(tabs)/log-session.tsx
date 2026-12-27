@@ -14,7 +14,7 @@
  * - Compact screens stack context under the header, as before
  */
 
-import { useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import {
   View,
   Text,
@@ -23,6 +23,7 @@ import {
   ActivityIndicator,
   Platform,
 } from "react-native";
+import { useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { DatePicker } from "@/components/date-picker";
 import { CustomDropdown } from "@/components/forms/customDropdown";
@@ -52,9 +53,20 @@ import {
 
 export default function LogSessionScreen() {
   const { isSplitLayout } = useResponsiveLayout();
+  const { bookId: bookIdParam } = useLocalSearchParams<{ bookId?: string }>();
 
   // Form state
   const [selectedBookId, setSelectedBookId] = useState<number | null>(null);
+
+  // Prefill the book when navigating from a reading route item
+  useEffect(() => {
+    if (!bookIdParam) return;
+
+    const parsedBookId = Number.parseInt(String(bookIdParam), 10);
+    if (Number.isInteger(parsedBookId) && parsedBookId > 0) {
+      setSelectedBookId(parsedBookId);
+    }
+  }, [bookIdParam]);
   const [endingPage, setEndingPage] = useState("");
   const [sessionDate, setSessionDate] = useState(new Date());
   const [duration, setDuration] = useState("");

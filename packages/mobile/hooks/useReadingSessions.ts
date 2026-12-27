@@ -12,6 +12,7 @@ import {
 import { booksKeys } from "./useBooks";
 import { kpiKeys } from "./useKPIs";
 import { bookStatsKeys } from "./useBookStats";
+import { readingRouteKeys } from "./useReadingRoute";
 
 /**
  * Hook: Create a reading session
@@ -41,6 +42,9 @@ export function useCreateReadingSession() {
 
       // Invalidate last reading session (new session was created)
       queryClient.invalidateQueries({ queryKey: ["lastReadingSession"] });
+
+      // Invalidate reading route progress (derived from sessions/status)
+      queryClient.invalidateQueries({ queryKey: readingRouteKeys.all });
     },
   });
 }

@@ -28,6 +28,7 @@ import {
 } from "@/types/book";
 import { kpiKeys } from "./useKPIs";
 import { bookStatsKeys } from "./useBookStats";
+import { readingRouteKeys } from "./useReadingRoute";
 
 /**
  * Query Keys Factory
@@ -259,6 +260,7 @@ export function useUpdateBook() {
       queryClient.invalidateQueries({
         queryKey: bookStatsKeys.detail(variables.id),
       });
+      queryClient.invalidateQueries({ queryKey: readingRouteKeys.all });
     },
   });
 }
@@ -292,6 +294,7 @@ export function useReviewBook() {
       queryClient.invalidateQueries({
         queryKey: bookStatsKeys.detail(variables.id),
       });
+      queryClient.invalidateQueries({ queryKey: readingRouteKeys.all });
 
       // Show success feedback
       showToast.success("Book reviewed successfully");
@@ -349,6 +352,7 @@ export function useReopenBook() {
       queryClient.invalidateQueries({ queryKey: booksKeys.lists() });
       queryClient.invalidateQueries({ queryKey: kpiKeys.all });
       queryClient.invalidateQueries({ queryKey: bookStatsKeys.detail(bookId) });
+      queryClient.invalidateQueries({ queryKey: readingRouteKeys.all });
 
       showToast.success("Book reopened", "Start a new reading cycle");
     },
@@ -410,6 +414,7 @@ export function useRequestReview() {
       queryClient.invalidateQueries({ queryKey: booksKeys.lists() });
       queryClient.invalidateQueries({ queryKey: kpiKeys.all });
       queryClient.invalidateQueries({ queryKey: bookStatsKeys.detail(bookId) });
+      queryClient.invalidateQueries({ queryKey: readingRouteKeys.all });
 
       // Show success feedback
       showToast.success("Ready for review", "Open the review form to complete");

@@ -39,6 +39,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Library",
     items: [
       { href: "/", label: "Books", icon: "book.fill" },
+      { href: "/route", label: "Route", icon: "map.fill" },
       { href: "/create-book", label: "Add Book", icon: "plus.circle.fill" },
       { href: "/log-session", label: "Log Session", icon: "book.pages" },
     ],

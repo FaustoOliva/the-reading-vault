@@ -29,6 +29,7 @@ const MAPPING = {
   sparkles: "auto-awesome",
   "book.pages": "menu-book",
   "chart.pie.fill": "show-chart",
+  "map.fill": "map",
 
   // AI screen icons
   "exclamationmark.triangle.fill": "warning",
