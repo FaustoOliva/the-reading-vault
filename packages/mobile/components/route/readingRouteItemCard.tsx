@@ -19,6 +19,7 @@ import {
   Text as TextColors,
 } from "@/constants/colors";
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { BookStatus } from "@reading-vault/common";
 import type {
   ReadingRouteItem,
   ReadingRouteItemState,
@@ -76,7 +77,13 @@ export function ReadingRouteItemCard({
 }: ReadingRouteItemCardProps) {
   const router = useRouter();
   const colors = STATE_COLORS[item.state];
-  const canLogSession = item.state === "PENDING" || item.state === "READING";
+  const canLogSession =
+    item.book.status === BookStatus.WISH_LIST ||
+    item.book.status === BookStatus.READING;
+  const needsReview = item.book.status === BookStatus.PENDING_SCORE;
+  const upNextBackground = needsReview ? "#FFFBEB" : UP_NEXT_BACKGROUND;
+  const upNextBorder = needsReview ? "#FDE68A" : UP_NEXT_BORDER;
+  const upNextTextColor = needsReview ? "#92400E" : Interactive.primary.default;
 
   const totalPages = item.book.totalPages;
   const hasTotalPages = typeof totalPages === "number" && totalPages > 0;
@@ -221,9 +228,9 @@ export function ReadingRouteItemCard({
                     paddingHorizontal: 8,
                     paddingVertical: 3,
                     borderRadius: 999,
-                    backgroundColor: UP_NEXT_BACKGROUND,
+                    backgroundColor: upNextBackground,
                     borderWidth: 1,
-                    borderColor: UP_NEXT_BORDER,
+                    borderColor: upNextBorder,
                   }}
                 >
                   <Text
@@ -231,10 +238,10 @@ export function ReadingRouteItemCard({
                       fontSize: 10,
                       fontWeight: "800",
                       letterSpacing: 0.6,
-                      color: Interactive.primary.default,
+                      color: upNextTextColor,
                     }}
                   >
-                    UP NEXT
+                    {needsReview ? "REVIEW NEXT" : "UP NEXT"}
                   </Text>
                 </View>
               ) : null}
@@ -346,24 +353,35 @@ export function ReadingRouteItemCard({
           />
         </Pressable>
 
-        {canLogSession ? (
+        {canLogSession || needsReview ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Log session for ${item.book.title}`}
-            onPress={() =>
+            accessibilityLabel={`${needsReview ? "Review" : "Log session for"} ${item.book.title}`}
+            onPress={() => {
+              if (needsReview) {
+                router.push(`/book/${item.bookId}`);
+                return;
+              }
+
               router.push({
                 pathname: "/log-session",
                 params: { bookId: String(item.bookId) },
-              })
-            }
+              });
+            }}
             style={({ pressed }) => ({
               minHeight: 44,
               paddingHorizontal: 14,
               borderRadius: 10,
               borderCurve: "continuous",
-              backgroundColor: pressed
-                ? Interactive.primary.pressed
-                : Interactive.primary.default,
+              backgroundColor: needsReview
+                ? pressed
+                  ? Interactive.secondary.pressed
+                  : Background.surface
+                : pressed
+                  ? Interactive.primary.pressed
+                  : Interactive.primary.default,
+              borderWidth: needsReview ? 1 : 0,
+              borderColor: Border.default,
               flexDirection: "row",
               alignItems: "center",
               gap: 6,
@@ -372,16 +390,20 @@ export function ReadingRouteItemCard({
             <IconSymbol
               name="book.pages"
               size={16}
-              color={Interactive.primary.text}
+              color={
+                needsReview ? TextColors.primary : Interactive.primary.text
+              }
             />
             <Text
               style={{
                 fontSize: 14,
                 fontWeight: "700",
-                color: Interactive.primary.text,
+                color: needsReview
+                  ? TextColors.primary
+                  : Interactive.primary.text,
               }}
             >
-              Log session
+              {needsReview ? "Review book" : "Log session"}
             </Text>
           </Pressable>
         ) : null}

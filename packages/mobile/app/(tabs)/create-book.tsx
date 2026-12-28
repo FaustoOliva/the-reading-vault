@@ -59,12 +59,7 @@ import {
   getZodErrors,
   parseGenresInput,
 } from "@/types/schemas";
-import {
-  Interactive,
-  Background,
-  Border,
-  Text as TextColors,
-} from "@/constants/colors";
+import { Interactive, Text as TextColors } from "@/constants/colors";
 
 export default function CreateBookScreen() {
   const router = useRouter();
@@ -75,10 +70,10 @@ export default function CreateBookScreen() {
     prefillSynopsis?: string;
   }>();
   const { mutate: createBook, isPending } = useCreateBook();
-  const { data: authors, isLoading: isLoadingAuthors } = useAuthors();
-  const { data: countries, isLoading: isLoadingCountries } = useCountries();
-  const { data: bookTypes, isLoading: isLoadingBookTypes } = useBookTypes();
-  const { data: genres, isLoading: isLoadingGenres } = useGenres();
+  const { data: authors } = useAuthors();
+  const { data: countries } = useCountries();
+  const { data: bookTypes } = useBookTypes();
+  const { data: genres } = useGenres();
 
   // Form state
   const [title, setTitle] = useState("");
@@ -254,30 +249,6 @@ export default function CreateBookScreen() {
       },
     });
   };
-
-  // Show loading state while fetching authors/countries/bookTypes
-  if (
-    isLoadingAuthors ||
-    isLoadingCountries ||
-    isLoadingBookTypes ||
-    isLoadingGenres
-  ) {
-    return (
-      <View
-        style={{
-          flex: 1,
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor: Background.primary,
-        }}
-      >
-        <ActivityIndicator size="large" color={Interactive.primary.default} />
-        <Text style={{ marginTop: 12, color: TextColors.secondary }}>
-          Loading form...
-        </Text>
-      </View>
-    );
-  }
 
   const identityFields = (
     <>
@@ -472,6 +443,47 @@ export default function CreateBookScreen() {
   );
 
   const submitDisabled = !isFormValid() || isPending;
+  const submitButton = (
+    <Pressable
+      onPress={handleSubmit}
+      disabled={submitDisabled}
+      accessibilityRole="button"
+      accessibilityLabel="Create book"
+      accessibilityHint="Creates a new book with the entered information"
+      accessibilityState={{ disabled: submitDisabled, busy: isPending }}
+      style={({ pressed }) => ({
+        backgroundColor: submitDisabled
+          ? Interactive.primary.disabled
+          : pressed
+            ? Interactive.primary.pressed
+            : Interactive.primary.default,
+        paddingVertical: 14,
+        paddingHorizontal: 24,
+        borderRadius: 12,
+        borderCurve: "continuous",
+        alignItems: "center",
+        justifyContent: "center",
+        minHeight: 52,
+        minWidth: isSplitLayout ? 260 : undefined,
+        flex: isSplitLayout ? undefined : 1,
+        opacity: submitDisabled ? 0.7 : 1,
+      })}
+    >
+      {isPending ? (
+        <ActivityIndicator size="small" color={Interactive.primary.text} />
+      ) : (
+        <Text
+          style={{
+            color: Interactive.primary.text,
+            fontSize: 16,
+            fontWeight: "600",
+          }}
+        >
+          Create Book
+        </Text>
+      )}
+    </Pressable>
+  );
 
   return (
     <PageScroll gap={28}>
@@ -496,6 +508,9 @@ export default function CreateBookScreen() {
               bordered
             >
               {identityFields}
+              <View style={{ alignItems: "flex-start", paddingTop: 4 }}>
+                {submitButton}
+              </View>
             </FormSection>
 
             <FormSection
@@ -529,7 +544,10 @@ export default function CreateBookScreen() {
         </View>
       ) : (
         <View style={{ gap: 24 }}>
-          <FormSection title="Book identity">{identityFields}</FormSection>
+          <FormSection title="Book identity">
+            {identityFields}
+            {submitButton}
+          </FormSection>
           <FormSection title="Classification">
             {classificationFields}
           </FormSection>
@@ -541,67 +559,6 @@ export default function CreateBookScreen() {
           ) : null}
         </View>
       )}
-
-      <View
-        style={{
-          borderTopWidth: isSplitLayout ? 1 : 0,
-          borderTopColor: Border.default,
-          paddingTop: isSplitLayout ? 20 : 0,
-          flexDirection: "row",
-          justifyContent: isSplitLayout ? "flex-end" : "flex-start",
-          alignItems: "center",
-          gap: 16,
-        }}
-      >
-        {isSplitLayout ? (
-          <Text style={{ fontSize: 13, color: TextColors.tertiary }}>
-            Title and author are required
-          </Text>
-        ) : null}
-
-        <Pressable
-          onPress={handleSubmit}
-          disabled={submitDisabled}
-          accessibilityRole="button"
-          accessibilityLabel="Create book"
-          accessibilityHint="Creates a new book with the entered information"
-          accessibilityState={{
-            disabled: submitDisabled,
-            busy: isPending,
-          }}
-          style={({ pressed }) => ({
-            backgroundColor: submitDisabled
-              ? Interactive.primary.disabled
-              : pressed
-                ? Interactive.primary.pressed
-                : Interactive.primary.default,
-            paddingVertical: 14,
-            paddingHorizontal: 24,
-            borderRadius: 12,
-            borderCurve: "continuous",
-            alignItems: "center",
-            justifyContent: "center",
-            minHeight: 52,
-            minWidth: isSplitLayout ? 260 : undefined,
-            flex: isSplitLayout ? undefined : 1,
-            opacity: submitDisabled ? 0.7 : 1,
-          })}
-        >
-          {isPending ? (
-            <ActivityIndicator size="small" color={Interactive.primary.text} />
-          ) : (
-            <Text
-              style={{
-                color: Interactive.primary.text,
-                fontSize: 16,
-                fontWeight: "600",
-              }}
-            >
-              Create Book
-            </Text>
-          )}
-        </Pressable>
-      </View>
     </PageScroll>
   );
 }

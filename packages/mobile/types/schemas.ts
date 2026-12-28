@@ -18,7 +18,6 @@ import {
   titleSchema,
   authorNameSchema,
   countryNameSchema,
-  isbnOptionalSchema,
   commentSchema,
   bookStatusSchema,
   bookTypeOptionalSchema,
@@ -174,12 +173,13 @@ export const logSessionSchema = z.object({
   bookId: z.number({
     message: "Please select a book",
   }),
-  endingPage: numericString({
-    positive: true,
-    integer: true,
-    fieldName: "Ending page",
-    required: true,
-  }),
+  endingPage: z
+    .string()
+    .trim()
+    .min(1, "Ending page is required")
+    .refine((value) => /^\d+$/.test(value) && Number(value) > 0, {
+      message: "Ending page must be a positive whole number",
+    }),
   sessionDate: asFormDate({
     required: true,
     disallowFuture: true,

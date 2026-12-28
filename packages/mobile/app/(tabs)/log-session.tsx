@@ -77,15 +77,22 @@ export default function LogSessionScreen() {
   >({});
 
   // Fetch only books that can receive reading sessions
-  const { data: booksResponse, isLoading: booksLoading } = useBooks({
-    statuses: [BookStatus.WISH_LIST, BookStatus.READING],
-  });
+  const {
+    data: booksResponse,
+    isLoading: booksLoading,
+    isError: booksError,
+    refetch: refetchBooks,
+    isRefetching: isRefetchingBooks,
+  } = useBooks({ statuses: [BookStatus.WISH_LIST, BookStatus.READING] });
 
   // Fetch selected book details
-  const { data: bookDetails, isLoading: detailsLoading } = useBookDetails(
-    selectedBookId ?? 0,
-    { enabled: !!selectedBookId },
-  );
+  const {
+    data: bookDetails,
+    isLoading: detailsLoading,
+    isError: detailsError,
+    refetch: refetchBookDetails,
+    isRefetching: isRefetchingBookDetails,
+  } = useBookDetails(selectedBookId ?? 0, { enabled: !!selectedBookId });
 
   // Create session mutation
   const createSession = useCreateReadingSession();
@@ -147,6 +154,14 @@ export default function LogSessionScreen() {
       return false;
     }
 
+    if (detailsLoading || detailsError || !bookDetails?.book) {
+      setValidationErrors({
+        bookId:
+          "Book details are unavailable. Retry loading them before saving.",
+      });
+      return false;
+    }
+
     const result = logSessionSchema.safeParse({
       bookId: selectedBookId,
       endingPage,
@@ -182,6 +197,9 @@ export default function LogSessionScreen() {
   const isFormValid = (): boolean => {
     return (
       selectedBookId !== null &&
+      !!bookDetails?.book &&
+      !detailsLoading &&
+      !detailsError &&
       endingPage.trim().length > 0 &&
       !isNaN(Number(endingPage)) &&
       Number(endingPage) > 0
@@ -199,14 +217,20 @@ export default function LogSessionScreen() {
     setSuccessMessage("");
 
     try {
-      const endingPageNumeric = parseInt(endingPage, 10);
+      const parsedForm = logSessionSchema.parse({
+        bookId: selectedBookId,
+        endingPage,
+        sessionDate,
+        duration,
+      });
+      const endingPageNumeric = Number(parsedForm.endingPage);
       const pagesRead = calculatePagesRead(endingPageNumeric);
 
       await createSession.mutateAsync({
         bookId: selectedBookId,
         pagesRead,
         occurredAt: sessionDate.toISOString(),
-        duration: duration ? parseInt(duration, 10) : undefined,
+        duration: parsedForm.duration ? Number(parsedForm.duration) : undefined,
       });
 
       // Success feedback
@@ -269,6 +293,39 @@ export default function LogSessionScreen() {
           </Text>
           <ActivityIndicator color={Interactive.primary.default} />
         </>
+      ) : booksError ? (
+        <View style={{ gap: 8 }}>
+          <Text
+            style={{
+              fontSize: 15,
+              fontWeight: "600",
+              color: TextColors.primary,
+            }}
+          >
+            Could not load books
+          </Text>
+          <Text style={{ color: Feedback.error.text }}>
+            Check your connection and retry to load books for this session.
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading books"
+            accessibilityState={{ busy: isRefetchingBooks }}
+            disabled={isRefetchingBooks}
+            onPress={() => void refetchBooks()}
+            style={{
+              alignSelf: "flex-start",
+              minHeight: 44,
+              justifyContent: "center",
+            }}
+          >
+            <Text
+              style={{ color: Interactive.primary.default, fontWeight: "700" }}
+            >
+              {isRefetchingBooks ? "Retrying…" : "Retry"}
+            </Text>
+          </Pressable>
+        </View>
       ) : books.length === 0 ? (
         <>
           <Text
@@ -318,6 +375,31 @@ export default function LogSessionScreen() {
     <>
       {selectedBookId && detailsLoading ? (
         <ActivityIndicator color={Interactive.primary.default} />
+      ) : null}
+      {selectedBookId && detailsError ? (
+        <View style={{ gap: 8 }}>
+          <Text style={{ color: Feedback.error.text }}>
+            Could not load this book’s reading progress. Retry before saving.
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading selected book"
+            accessibilityState={{ busy: isRefetchingBookDetails }}
+            disabled={isRefetchingBookDetails}
+            onPress={() => void refetchBookDetails()}
+            style={{
+              alignSelf: "flex-start",
+              minHeight: 44,
+              justifyContent: "center",
+            }}
+          >
+            <Text
+              style={{ color: Interactive.primary.default, fontWeight: "700" }}
+            >
+              {isRefetchingBookDetails ? "Retrying…" : "Retry"}
+            </Text>
+          </Pressable>
+        </View>
       ) : null}
       {selectedBookId && !detailsLoading && bookDetails ? (
         <View style={{ gap: 6 }}>

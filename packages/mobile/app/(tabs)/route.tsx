@@ -27,10 +27,12 @@ import {
 import { FadeInView } from "@/components/ui/animated";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { ReadingRouteHero } from "@/components/route/readingRouteHero";
+import { ReadingRouteNextAction } from "@/components/route/readingRouteNextAction";
 import { ReadingRouteMonthPanel } from "@/components/route/readingRouteMonthPanel";
 import { ReadingRouteSkeleton } from "@/components/route/readingRouteSkeleton";
 import { useActiveReadingRoute } from "@/hooks/useReadingRoute";
 import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
+import { BookStatus } from "@reading-vault/common";
 import type { ReadingRouteItem } from "@/types/readingRoute";
 
 const numberFormatter = new Intl.NumberFormat(undefined);
@@ -69,7 +71,7 @@ function chunkIntoRows<T>(items: T[], columns: number): T[][] {
   return rows;
 }
 
-function findUpNextItemId(items: ReadingRouteItem[]): number | null {
+function findUpNextItem(items: ReadingRouteItem[]): ReadingRouteItem | null {
   const ordered = [...items].sort(
     (left, right) =>
       left.plannedMonth - right.plannedMonth ||
@@ -77,12 +79,28 @@ function findUpNextItemId(items: ReadingRouteItem[]): number | null {
       left.id - right.id,
   );
 
-  const reading = ordered.find((item) => item.state === "READING");
+  const reading = ordered.find(
+    (item) =>
+      item.state === "READING" && item.book.status === BookStatus.READING,
+  );
   if (reading) {
-    return reading.id;
+    return reading;
   }
 
-  return ordered.find((item) => item.state === "PENDING")?.id ?? null;
+  const needsReview = ordered.find(
+    (item) =>
+      item.state === "READING" && item.book.status === BookStatus.PENDING_SCORE,
+  );
+  if (needsReview) {
+    return needsReview;
+  }
+
+  return (
+    ordered.find(
+      (item) =>
+        item.state === "PENDING" && item.book.status === BookStatus.WISH_LIST,
+    ) ?? null
+  );
 }
 
 export default function ReadingRouteScreen() {
@@ -99,8 +117,8 @@ export default function ReadingRouteScreen() {
     () => groupItemsByMonth(route?.items ?? []),
     [route?.items],
   );
-  const upNextItemId = useMemo(
-    () => findUpNextItemId(route?.items ?? []),
+  const upNextItem = useMemo(
+    () => findUpNextItem(route?.items ?? []),
     [route?.items],
   );
   const columns = isDenseLayout ? 2 : 1;
@@ -250,6 +268,8 @@ export default function ReadingRouteScreen() {
             <ReadingRouteHero route={route} />
           </FadeInView>
 
+          {upNextItem ? <ReadingRouteNextAction item={upNextItem} /> : null}
+
           <SectionHeading
             title="The plan, month by month"
             caption={`${monthGroups.length} ${
@@ -302,7 +322,7 @@ export default function ReadingRouteScreen() {
                     isCurrentMonth={
                       route.year === currentYear && group.month === currentMonth
                     }
-                    upNextItemId={upNextItemId}
+                    upNextItemId={upNextItem?.id ?? null}
                     animationIndex={rowIndex * columns + columnIndex}
                   />
                 ))}

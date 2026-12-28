@@ -92,6 +92,12 @@ export default function AIScreen() {
     number | null
   >(null);
   const [synergySelectionLabel, setSynergySelectionLabel] = useState("");
+  const [synergyBookMatches, setSynergyBookMatches] = useState<
+    { id: number; title: string; authorName: string }[]
+  >([]);
+  const [synergyAuthorMatches, setSynergyAuthorMatches] = useState<
+    { id: number; name: string }[]
+  >([]);
   const [synergyResolveError, setSynergyResolveError] = useState("");
   const [isResolvingSynergy, setIsResolvingSynergy] = useState(false);
 
@@ -129,17 +135,32 @@ export default function AIScreen() {
   const recommendations =
     activeRecommendationMutation.data?.data?.recommendations;
 
-  const normalize = (value: string) =>
-    value
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase()
-      .trim();
-
   const resetSynergySelection = () => {
     setSynergySelectedBookId(null);
     setSynergySelectedAuthorId(null);
     setSynergySelectionLabel("");
+  };
+
+  const selectSynergyBook = (book: {
+    id: number;
+    title: string;
+    authorName: string;
+  }) => {
+    setSynergySelectedBookId(book.id);
+    setSynergySelectedAuthorId(null);
+    setSynergySelectionLabel(
+      book.authorName ? `${book.title} — ${book.authorName}` : book.title,
+    );
+    setSynergyBookMatches([]);
+    setSynergyResolveError("");
+  };
+
+  const selectSynergyAuthor = (author: { id: number; name: string }) => {
+    setSynergySelectedAuthorId(author.id);
+    setSynergySelectedBookId(null);
+    setSynergySelectionLabel(author.name);
+    setSynergyAuthorMatches([]);
+    setSynergyResolveError("");
   };
 
   const handleGenerateRecommendations = () => {
@@ -204,59 +225,49 @@ export default function AIScreen() {
       if (synergyTarget === SYNERGY_TARGET.BOOK) {
         const response = await api.get<{
           success: boolean;
-          data: { id: number; title: string }[];
+          data: {
+            id: number;
+            title: string;
+            author?: { name?: string } | null;
+          }[];
         }>(
           `/api/books?titleSearch=${encodeURIComponent(input)}&page=1&limit=50`,
         );
 
-        const match = response.data.find(
-          (book) => normalize(book.title) === normalize(input),
-        );
+        const matches = response.data.map((book) => ({
+          id: book.id,
+          title: book.title,
+          authorName: book.author?.name ?? "",
+        }));
 
-        if (!match) {
+        if (matches.length === 0) {
           resetSynergySelection();
+          setSynergyBookMatches([]);
           setSynergyResolveError(
-            "Book not found. Please type the exact title from your vault.",
+            "No matching books found. Try another part of the title.",
           );
           return;
         }
-
-        const wasSameSelection = synergySelectedBookId === match.id;
-
-        setSynergySelectedBookId(match.id);
-        setSynergySelectedAuthorId(null);
-        setSynergySelectionLabel(match.title);
-
-        if (wasSameSelection) {
-          await bookSynergyQuery.refetch();
-        }
+        setSynergyBookMatches(matches);
+        setSynergyAuthorMatches([]);
+        resetSynergySelection();
       } else {
         const response = await api.get<{
           success: boolean;
           data: { id: number; name: string }[];
         }>(`/api/authors?nameLike=${encodeURIComponent(input)}`);
 
-        const match = response.data.find(
-          (author) => normalize(author.name) === normalize(input),
-        );
-
-        if (!match) {
+        if (response.data.length === 0) {
           resetSynergySelection();
+          setSynergyAuthorMatches([]);
           setSynergyResolveError(
-            "Author not found. Please type the exact author name from your vault.",
+            "No matching authors found. Try another part of the name.",
           );
           return;
         }
-
-        const wasSameSelection = synergySelectedAuthorId === match.id;
-
-        setSynergySelectedAuthorId(match.id);
-        setSynergySelectedBookId(null);
-        setSynergySelectionLabel(match.name);
-
-        if (wasSameSelection) {
-          await authorSynergyQuery.refetch();
-        }
+        setSynergyAuthorMatches(response.data);
+        setSynergyBookMatches([]);
+        resetSynergySelection();
       }
     } catch (error) {
       resetSynergySelection();
@@ -489,6 +500,8 @@ export default function AIScreen() {
             setSynergyTarget(SYNERGY_TARGET.BOOK);
             setSynergyInput("");
             setSynergyResolveError("");
+            setSynergyBookMatches([]);
+            setSynergyAuthorMatches([]);
             resetSynergySelection();
           }}
           accessibilityRole="button"
@@ -534,6 +547,8 @@ export default function AIScreen() {
             setSynergyTarget(SYNERGY_TARGET.AUTHOR);
             setSynergyInput("");
             setSynergyResolveError("");
+            setSynergyBookMatches([]);
+            setSynergyAuthorMatches([]);
             resetSynergySelection();
           }}
           accessibilityRole="button"
@@ -588,14 +603,17 @@ export default function AIScreen() {
       >
         <Text style={{ fontSize: 13, color: TextColors.secondary }}>
           {synergyTarget === SYNERGY_TARGET.BOOK
-            ? "Step 1: Type the exact title from your vault"
-            : "Step 1: Type the exact author name from your vault"}
+            ? "Search by all or part of a book title"
+            : "Search by all or part of an author name"}
         </Text>
         <TextInput
           value={synergyInput}
           onChangeText={(value) => {
             setSynergyInput(value);
             setSynergyResolveError("");
+            setSynergyBookMatches([]);
+            setSynergyAuthorMatches([]);
+            resetSynergySelection();
           }}
           placeholder={
             synergyTarget === SYNERGY_TARGET.BOOK
@@ -620,7 +638,7 @@ export default function AIScreen() {
         />
 
         <Text style={{ color: TextColors.tertiary, fontSize: 12 }}>
-          Step 2: Run the analysis to generate profile fit signals.
+          Choose a match to run the analysis and generate profile fit signals.
         </Text>
       </View>
 
@@ -628,7 +646,7 @@ export default function AIScreen() {
         onPress={handleAnalyzeSynergy}
         disabled={isResolvingSynergy}
         accessibilityRole="button"
-        accessibilityLabel="Analyze synergy"
+        accessibilityLabel="Find matching books or authors"
         accessibilityState={{ busy: isResolvingSynergy }}
         style={({ pressed }) => ({
           backgroundColor: pressed
@@ -665,10 +683,77 @@ export default function AIScreen() {
               fontSize: 15,
             }}
           >
-            Analyze Synergy
+            Find Matches
           </Text>
         )}
       </Pressable>
+
+      {synergyBookMatches.length > 0 ? (
+        <View style={{ gap: 8 }}>
+          <Text style={{ color: TextColors.primary, fontWeight: "700" }}>
+            Choose a book
+          </Text>
+          {synergyBookMatches.map((book) => (
+            <Pressable
+              key={book.id}
+              accessibilityRole="button"
+              accessibilityLabel={`Analyze ${book.title}${book.authorName ? ` by ${book.authorName}` : ""}`}
+              onPress={() => selectSynergyBook(book)}
+              style={({ pressed }) => ({
+                minHeight: 48,
+                justifyContent: "center",
+                paddingHorizontal: 14,
+                borderWidth: 1,
+                borderColor: Border.default,
+                borderRadius: 10,
+                backgroundColor: pressed
+                  ? Interactive.secondary.pressed
+                  : Background.surface,
+              })}
+            >
+              <Text style={{ color: TextColors.primary, fontWeight: "600" }}>
+                {book.title}
+              </Text>
+              {book.authorName ? (
+                <Text style={{ color: TextColors.secondary, fontSize: 13 }}>
+                  {book.authorName}
+                </Text>
+              ) : null}
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+
+      {synergyAuthorMatches.length > 0 ? (
+        <View style={{ gap: 8 }}>
+          <Text style={{ color: TextColors.primary, fontWeight: "700" }}>
+            Choose an author
+          </Text>
+          {synergyAuthorMatches.map((author) => (
+            <Pressable
+              key={author.id}
+              accessibilityRole="button"
+              accessibilityLabel={`Analyze ${author.name}`}
+              onPress={() => selectSynergyAuthor(author)}
+              style={({ pressed }) => ({
+                minHeight: 48,
+                justifyContent: "center",
+                paddingHorizontal: 14,
+                borderWidth: 1,
+                borderColor: Border.default,
+                borderRadius: 10,
+                backgroundColor: pressed
+                  ? Interactive.secondary.pressed
+                  : Background.surface,
+              })}
+            >
+              <Text style={{ color: TextColors.primary, fontWeight: "600" }}>
+                {author.name}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
 
       {synergyResolveError ? (
         <View

@@ -88,6 +88,14 @@ export function InputWithSuggestions({
     }, 200);
   };
 
+  const keepSuggestionsOpen = () => {
+    if (blurTimeoutRef.current) {
+      clearTimeout(blurTimeoutRef.current);
+      blurTimeoutRef.current = null;
+    }
+    setIsFocused(true);
+  };
+
   return (
     <View style={{ gap: 8 }}>
       <Text
@@ -139,6 +147,9 @@ export function InputWithSuggestions({
           {filteredSuggestions.map((suggestion, index) => (
             <Pressable
               key={`${suggestion}-${index}`}
+              accessibilityRole="button"
+              onFocus={keepSuggestionsOpen}
+              onBlur={handleBlur}
               onPress={() => handleSelectSuggestion(suggestion)}
               style={({ pressed }) => ({
                 paddingHorizontal: 14,

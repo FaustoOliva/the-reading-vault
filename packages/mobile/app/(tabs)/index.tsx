@@ -393,7 +393,7 @@ export default function BooksListScreen() {
 
   const renderSortControl = () => (
     <CustomDropdown
-      label="Sort by"
+      label="Sort within status groups"
       value={sortBy}
       onValueChange={setSortBy}
       options={SORT_OPTIONS}
@@ -667,6 +667,28 @@ export default function BooksListScreen() {
                   >
                     {error.message || "An unexpected error occurred"}
                   </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Retry loading books"
+                    accessibilityState={{ busy: isRefetching }}
+                    disabled={isRefetching}
+                    onPress={() => void refetch()}
+                    style={{
+                      alignSelf: "flex-start",
+                      minHeight: 44,
+                      justifyContent: "center",
+                      paddingHorizontal: 12,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        color: Interactive.primary.default,
+                        fontWeight: "700",
+                      }}
+                    >
+                      {isRefetching ? "Retrying…" : "Retry"}
+                    </Text>
+                  </Pressable>
                 </View>
               </>
             }
